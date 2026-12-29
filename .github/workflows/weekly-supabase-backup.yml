@@ -1,0 +1,46 @@
+name: Weekly Encrypted Supabase Backup
+
+on:
+  schedule:
+    # Every Sunday at 02:00 UTC
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client and GPG
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gnupg
+
+      - name: Dump & encrypt database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "Missing SUPABASE_DB_URL or BACKUP_ENCRYPTION_PASSPHRASE secrets."
+            exit 1
+          fi
+          mkdir -p /tmp/backups
+          STAMP=$(date -u +"%Y-%m-%d")
+          pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-acl -f "/tmp/backups/dayledger-${STAMP}.dump"
+          gpg --batch --yes --symmetric --cipher-algo AES256 \
+            --passphrase "$BACKUP_PASSPHRASE" \
+            -o "/tmp/backups/dayledger-${STAMP}.dump.gpg" \
+            "/tmp/backups/dayledger-${STAMP}.dump"
+          rm -f "/tmp/backups/dayledger-${STAMP}.dump"
+
+      - name: Upload encrypted backup as private workflow artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayledger-encrypted-backup-${{ github.run_id }}
+          path: /tmp/backups/*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
