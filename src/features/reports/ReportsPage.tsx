@@ -572,22 +572,32 @@ export const ReportsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="card p-5 space-y-3">
             <h2 className="font-semibold text-sm">Attendance vs Target (%)</h2>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={attendanceReport}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
-                  <XAxis dataKey="label" fontSize={12} />
-                  <YAxis domain={[0, 100]} fontSize={12} />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName ?? _label}
-                  />
-                  <Legend />
-                  <Bar dataKey="target" name="Target %" fill="#475569" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="pct" name="Actual %" fill="#10b981" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {attendanceReport.length === 0 ? (
+              <div
+                className="h-64 flex items-center justify-center rounded-xl text-xs"
+                style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}
+              >
+                No active subjects yet.
+              </div>
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={attendanceReport}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
+                    <XAxis dataKey="label" fontSize={12} />
+                    <YAxis domain={[0, 100]} fontSize={12} />
+                    <Tooltip
+                      cursor={{ fill: 'var(--accent-soft)' }}
+                      contentStyle={tooltipStyle}
+                      labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName ?? _label}
+                    />
+                    <Legend />
+                    <Bar dataKey="target" name="Target %" fill="#475569" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="pct" name="Actual %" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               {attendanceReport.map(({ subject }) => (
                 <span

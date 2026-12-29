@@ -293,10 +293,8 @@ input[type='checkbox'] {
 
 .subtle-scroll {
   overflow-y: auto;
-  scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  will-change: scroll-position;
   transform: translateZ(0);
 }
 .subtle-scroll::-webkit-scrollbar {
@@ -350,4 +348,13 @@ input[type='checkbox'] {
   .btn-secondary {
     min-height: 44px;
   }
+}
+
+/* Replace harsh native blue highlight on time input segments */
+input[type="time"]::-webkit-datetime-edit-ampm-field:focus,
+input[type="time"]::-webkit-datetime-edit-hour-field:focus,
+input[type="time"]::-webkit-datetime-edit-minute-field:focus {
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+  border-radius: 4px;
 }

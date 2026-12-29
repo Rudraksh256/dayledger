@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Trash2, Check, X, ChevronLeft, ChevronRight, Flame } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Plus, Trash2, Check, X, ChevronLeft, ChevronRight, Flame, Pencil } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { addDays, todayIso } from '../../lib/dates';
 import { DatePicker } from '../../components/ui/DatePicker';
@@ -11,19 +11,27 @@ function daysBetween(startIso: string, endIso: string): number {
 }
 
 export const ChallengesTab: React.FC = () => {
-  const { data, createChallenge, addChallengeRule, removeChallengeRule, setChallengeLog, deleteChallenge } = useStore();
+  const { data, createChallenge, updateChallenge, addChallengeRule, removeChallengeRule, setChallengeLog, deleteChallenge } = useStore();
   const today = todayIso();
 
   const [activeId, setActiveId] = useState<string>(data.challenges[0]?.id ?? '');
   const [selectedDate, setSelectedDate] = useState<string>(today);
   const [layoutMode, setLayoutMode] = useState<'table' | 'list'>('table');
+  const todayColRef = useRef<HTMLTableCellElement | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
 
   // Create form
   const [title, setTitle] = useState('');
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(addDays(today, 29));
   const [bulkRules, setBulkRules] = useState('');
+
+  // Edit form
+  const [editTitle, setEditTitle] = useState('');
+  const [editStartDate, setEditStartDate] = useState(today);
+  const [editEndDate, setEditEndDate] = useState(addDays(today, 29));
+  const [editBulkRules, setEditBulkRules] = useState('');
 
   // Add single rule
   const [newRule, setNewRule] = useState('');
@@ -42,6 +50,32 @@ export const ChallengesTab: React.FC = () => {
     setTitle('');
     setBulkRules('');
     setShowCreate(false);
+  };
+
+  const openEdit = () => {
+    if (!active) return;
+    setEditTitle(active.title);
+    setEditStartDate(active.start_date);
+    setEditEndDate(active.end_date);
+    setEditBulkRules(active.rules.map((r) => r.label).join('\n'));
+    setShowCreate(false);
+    setShowEdit(true);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!active || !editTitle.trim()) return;
+    const lines = editBulkRules
+      .split('\n')
+      .map((l) => l.replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean);
+    updateChallenge(active.id, {
+      title: editTitle.trim(),
+      start_date: editStartDate,
+      end_date: editEndDate,
+      rules: lines,
+    });
+    setShowEdit(false);
   };
 
   const handleAddRule = (e: React.FormEvent) => {
@@ -137,6 +171,43 @@ export const ChallengesTab: React.FC = () => {
         </form>
       )}
 
+      {showEdit && active && (
+        <form onSubmit={handleSaveEdit} className="card p-5 space-y-3">
+          <h3 className="font-semibold text-sm">Edit Challenge</h3>
+          <input
+            className="input"
+            placeholder="Challenge title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs space-y-1" style={{ color: 'var(--text-secondary)' }}>
+              <span>Start date</span>
+              <DatePicker value={editStartDate} onChange={(v) => v && setEditStartDate(v)} />
+            </label>
+            <label className="text-xs space-y-1" style={{ color: 'var(--text-secondary)' }}>
+              <span>End date ({daysBetween(editStartDate, editEndDate)} days)</span>
+              <DatePicker value={editEndDate} onChange={(v) => v && setEditEndDate(v)} />
+            </label>
+          </div>
+          <label className="block text-xs space-y-1" style={{ color: 'var(--text-secondary)' }}>
+            <span>Challenge habits (one per line, numbers optional)</span>
+            <textarea
+              rows={5}
+              className="input resize-none"
+              placeholder={'1. 3L+ Water Daily\n2. 8 Hours Sleep\n3. Read 10 Pages\n4. 10K Steps'}
+              value={editBulkRules}
+              onChange={(e) => setEditBulkRules(e.target.value)}
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowEdit(false)} className="btn-secondary">Cancel</button>
+            <button type="submit" className="btn-primary">Save Changes</button>
+          </div>
+        </form>
+      )}
+
       {!active ? (
         <div className="card p-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
           No challenges yet. Click New Challenge to create a custom date-range habit list.
@@ -146,25 +217,41 @@ export const ChallengesTab: React.FC = () => {
           {/* Challenge Header + Progress */}
           <div className="card p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="meta-label !text-[10px] flex items-center gap-1.5">
                   <Flame className="w-3.5 h-3.5" style={{ color: 'var(--status-warn-text)' }} />
                   {active.start_date} to {active.end_date} · {totalDays} days
                 </div>
                 <h2 className="text-xl font-semibold mt-1">{active.title}</h2>
+                {(active.id === 'ch-jan-30' || active.title === 'Default Challenge (Starter)') && (
+                  <p className="text-xs mt-1 max-w-xl" style={{ color: 'var(--text-muted)' }}>
+                    This is your starter challenge. You can edit it to match your goals or delete it and create a new challenge that suits you.
+                  </p>
+                )}
               </div>
-              <button
-                onClick={() => {
-                  if (confirm(`Delete challenge "${active.title}"?`)) {
-                    deleteChallenge(active.id);
-                  }
-                }}
-                className="p-2 rounded-lg transition-colors hover:text-rose-500"
-                style={{ color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}
-                title="Delete challenge"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={openEdit}
+                  className="btn-secondary text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
+                  title="Edit challenge"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm(`Delete challenge "${active.title}"? You can create a new one anytime.`)) {
+                      deleteChallenge(active.id);
+                    }
+                  }}
+                  className="p-2 rounded-lg transition-colors hover:text-rose-500"
+                  style={{ color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}
+                  title="Delete challenge"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-3 text-center">
@@ -241,7 +328,18 @@ export const ChallengesTab: React.FC = () => {
                 >
                   Day List
                 </button>
-                <button type="button" onClick={() => setSelectedDate(today)} className="btn-secondary text-xs py-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate(today);
+                    if (layoutMode === 'table') {
+                      setTimeout(() => {
+                        todayColRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                      }, 0);
+                    }
+                  }}
+                  className="btn-secondary text-xs py-1.5"
+                >
                   Today
                 </button>
               </div>
@@ -267,6 +365,7 @@ export const ChallengesTab: React.FC = () => {
                         return (
                           <th
                             key={dIso}
+                            ref={isTodayCol ? todayColRef : undefined}
                             title={dIso}
                             className="px-1.5 py-2 text-center font-mono text-[10px] tabular-nums min-w-[34px]"
                             style={{

@@ -266,9 +266,10 @@ export interface AllowedEmail {
 
 export interface TrashItem {
   id: string;
-  entity: 'habit' | 'subject' | 'transaction' | 'loan' | 'note';
+  entity: 'habit' | 'subject' | 'transaction' | 'loan' | 'note' | 'challenge' | 'todo';
   label: string;
   deleted_at: string;
+  snapshot?: unknown;
 }
 
 export interface NoteItem {
@@ -339,6 +340,17 @@ export interface Challenge {
   created_at: string;
 }
 
+export interface TodoItem {
+  id: string;
+  user_id?: string;
+  text: string;
+  done: boolean;
+  priority: 'low' | 'medium' | 'high';
+  due_date?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface AppData {
   settings: UserSettings;
   habits: Habit[];
@@ -360,4 +372,5 @@ export interface AppData {
   squadProfiles: SquadMemberProfile[];
   notes: NoteItem[];
   challenges: Challenge[];
+  todos?: TodoItem[];
 }

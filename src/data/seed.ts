@@ -9,6 +9,90 @@ export function createSeedData(displayName = 'Aarav'): AppData {
   const wd = new Date().getDay();
   const month = currentMonthIso();
 
+  // Deterministic 30-day fake habit logs for testing heatmaps, streaks & reports
+  const habitLogs: AppData['habitLogs'] = [];
+  for (let i = 0; i < 30; i++) {
+    const d = addDays(today, -i);
+    // Drink water (8 glasses target)
+    if (i === 0) {
+      habitLogs.push({ id: `hl-w-${i}`, habit_id: 'hab-water', log_date: d, status: 'done', count: 5 });
+    } else if (i % 7 === 3) {
+      habitLogs.push({ id: `hl-w-${i}`, habit_id: 'hab-water', log_date: d, status: 'skipped', count: 0, note: 'Travel day' });
+    } else if (i % 5 === 0) {
+      habitLogs.push({ id: `hl-w-${i}`, habit_id: 'hab-water', log_date: d, status: 'skipped', count: 3 });
+    } else {
+      habitLogs.push({ id: `hl-w-${i}`, habit_id: 'hab-water', log_date: d, status: 'done', count: 8 });
+    }
+    // DSA practice
+    if (i === 0) {
+      habitLogs.push({ id: `hl-d-${i}`, habit_id: 'hab-dsa', log_date: d, status: 'done', count: 1 });
+    } else if (i % 6 === 2) {
+      habitLogs.push({ id: `hl-d-${i}`, habit_id: 'hab-dsa', log_date: d, status: 'skipped', count: 0 });
+    } else {
+      habitLogs.push({ id: `hl-d-${i}`, habit_id: 'hab-dsa', log_date: d, status: 'done', count: 1 });
+    }
+    // Workout / Run (roughly 4x/week)
+    if (i % 2 === 1 && i % 9 !== 0) {
+      habitLogs.push({ id: `hl-g-${i}`, habit_id: 'hab-gym', log_date: d, status: 'done', count: 1 });
+    }
+  }
+
+  // Deterministic 30-day fake attendance logs on weekdays
+  const attendanceLogs: AppData['attendanceLogs'] = [];
+  const subs = ['sub-os', 'sub-dbms', 'sub-cn'];
+  for (let i = 1; i <= 30; i++) {
+    const d = addDays(today, -i);
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    subs.forEach((subId, sIdx) => {
+      const seed = i + sIdx * 3;
+      const status = seed % 11 === 0 ? 'cancelled' : seed % 5 === 0 ? 'absent' : 'present';
+      attendanceLogs.push({
+        id: `al-${subId}-${i}`,
+        subject_id: subId,
+        class_date: d,
+        slot_index: 1,
+        status,
+      });
+    });
+  }
+
+  // Deterministic 30-day fake expenses for testing charts, budgets & reports
+  const sampleExpenses: Array<[number, string, number, 'upi' | 'card' | 'cash', string]> = [
+    [1, 'Food', 18500, 'upi', 'Canteen lunch & chai'],
+    [2, 'Books & Study', 120000, 'card', 'Printed lab manuals'],
+    [3, 'Transport', 12000, 'upi', 'Metro card recharge'],
+    [4, 'Food', 24000, 'upi', 'Dinner at mess'],
+    [5, 'Subscriptions', 19900, 'upi', 'Music streaming student plan'],
+    [6, 'Food', 31000, 'upi', 'Weekend dosa & coffee'],
+    [8, 'Utilities', 15000, 'cash', 'Laundry & ironing'],
+    [10, 'Food', 16500, 'upi', 'Chai & samosa'],
+    [12, 'Transport', 9500, 'cash', 'Auto to station'],
+    [14, 'Books & Study', 45000, 'card', 'Reference book'],
+    [16, 'Food', 28000, 'upi', 'Burgers with friends'],
+    [18, 'Health', 32000, 'upi', 'Pharmacy / vitamins'],
+    [20, 'Food', 19000, 'upi', 'Breakfast poha'],
+    [22, 'Transport', 20000, 'upi', 'Cab share to campus'],
+    [24, 'Food', 26000, 'upi', 'Biryani night'],
+    [26, 'Utilities', 18000, 'upi', 'Mobile recharge'],
+    [28, 'Food', 22000, 'upi', 'Canteen thali'],
+  ];
+
+  // Deterministic challenge logs for the past 20 days so All Days Grid looks filled for testing
+  const challengeRuleIds = [
+    'cr-1', 'cr-2', 'cr-3', 'cr-4', 'cr-5', 'cr-6', 'cr-7',
+    'cr-8', 'cr-9', 'cr-10', 'cr-11', 'cr-12', 'cr-13',
+  ];
+  const challengeLogs: Record<string, Record<string, 'done' | 'missed'>> = {};
+  for (let i = 1; i <= 20; i++) {
+    const d = addDays(today, -i);
+    const dayMap: Record<string, 'done' | 'missed'> = {};
+    challengeRuleIds.forEach((rid, rIdx) => {
+      dayMap[rid] = (i * 3 + rIdx * 5) % 7 === 0 ? 'missed' : 'done';
+    });
+    challengeLogs[d] = dayMap;
+  }
+
   return {
     settings: {
       theme: 'dark',
@@ -64,17 +148,7 @@ export function createSeedData(displayName = 'Aarav'): AppData {
         created_at: addDays(today, -20),
       },
     ],
-    habitLogs: [
-      { id: 'hl-1', habit_id: 'hab-water', log_date: today, status: 'done', count: 5 },
-      { id: 'hl-2', habit_id: 'hab-water', log_date: addDays(today, -1), status: 'done', count: 8 },
-      { id: 'hl-3', habit_id: 'hab-water', log_date: addDays(today, -2), status: 'done', count: 8 },
-      { id: 'hl-4', habit_id: 'hab-water', log_date: addDays(today, -3), status: 'skipped', count: 0, note: 'Travel day' },
-      { id: 'hl-5', habit_id: 'hab-water', log_date: addDays(today, -4), status: 'done', count: 8 },
-      { id: 'hl-6', habit_id: 'hab-dsa', log_date: addDays(today, -1), status: 'done', count: 1 },
-      { id: 'hl-7', habit_id: 'hab-dsa', log_date: addDays(today, -2), status: 'done', count: 1 },
-      { id: 'hl-8', habit_id: 'hab-dsa', log_date: addDays(today, -3), status: 'done', count: 1 },
-      { id: 'hl-9', habit_id: 'hab-gym', log_date: addDays(today, -1), status: 'done', count: 1 },
-    ],
+    habitLogs,
     subjects: [
       {
         id: 'sub-os',
@@ -123,11 +197,7 @@ export function createSeedData(displayName = 'Aarav'): AppData {
       { id: 'tt-4', subject_id: 'sub-os', weekday: (wd + 1) % 7, start_time: '10:00', end_time: '11:00', room: 'LH-201' },
       { id: 'tt-5', subject_id: 'sub-dbms', weekday: (wd + 2) % 7, start_time: '09:00', end_time: '10:00', room: 'LH-104' },
     ],
-    attendanceLogs: [
-      { id: 'al-1', subject_id: 'sub-os', class_date: addDays(today, -1), slot_index: 1, status: 'present' },
-      { id: 'al-2', subject_id: 'sub-dbms', class_date: addDays(today, -1), slot_index: 1, status: 'absent' },
-      { id: 'al-3', subject_id: 'sub-cn', class_date: addDays(today, -2), slot_index: 1, status: 'cancelled' },
-    ],
+    attendanceLogs,
     transactions: [
       {
         id: 'txn-1',
@@ -142,31 +212,7 @@ export function createSeedData(displayName = 'Aarav'): AppData {
         created_at: month,
       },
       {
-        id: 'txn-2',
-        user_id: LOCAL_USER_ID,
-        type: 'expense',
-        amount_paise: 18500, // ₹185
-        txn_date: today,
-        category_name: 'Food',
-        mode: 'upi',
-        description: 'Canteen lunch & chai',
-        source_type: 'manual',
-        created_at: today,
-      },
-      {
-        id: 'txn-3',
-        user_id: LOCAL_USER_ID,
-        type: 'expense',
-        amount_paise: 120000, // ₹1,200
-        txn_date: addDays(today, -2),
-        category_name: 'Books & Study',
-        mode: 'card',
-        description: 'Printed lab manuals',
-        source_type: 'manual',
-        created_at: addDays(today, -2),
-      },
-      {
-        id: 'txn-4',
+        id: 'txn-split-1',
         user_id: LOCAL_USER_ID,
         type: 'expense',
         amount_paise: 50000, // ₹500
@@ -178,6 +224,21 @@ export function createSeedData(displayName = 'Aarav'): AppData {
         source_ref_id: 'gexp-1',
         created_at: addDays(today, -1),
       },
+      ...sampleExpenses.map(([daysAgo, category_name, amount_paise, mode, description], idx) => {
+        const d = addDays(today, -daysAgo);
+        return {
+          id: `txn-seed-${idx + 1}`,
+          user_id: LOCAL_USER_ID,
+          type: 'expense' as const,
+          amount_paise,
+          txn_date: d,
+          category_name,
+          mode,
+          description,
+          source_type: 'manual' as const,
+          created_at: d,
+        };
+      }),
     ],
     budgets: [
       { id: 'bud-all', month, category_name: null, limit_paise: 800000 }, // ₹8,000
@@ -342,9 +403,9 @@ export function createSeedData(displayName = 'Aarav'): AppData {
     challenges: [
       {
         id: 'ch-jan-30',
-        title: 'January Challenge',
-        start_date: today,
-        end_date: addDays(today, 29),
+        title: 'Default Challenge (Starter)',
+        start_date: addDays(today, -20),
+        end_date: addDays(today, 9),
         rules: [
           { id: 'cr-1', label: 'No Porn' },
           { id: 'cr-2', label: '3L+ Water Daily' },
@@ -360,8 +421,8 @@ export function createSeedData(displayName = 'Aarav'): AppData {
           { id: 'cr-12', label: 'Track 2 daily wins' },
           { id: 'cr-13', label: 'Be Grateful daily' },
         ],
-        logs: {},
-        created_at: today,
+        logs: challengeLogs,
+        created_at: addDays(today, -20),
       },
     ],
   };

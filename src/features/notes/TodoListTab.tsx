@@ -1,19 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, Trash2, Check } from 'lucide-react';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { useStore } from '../../context/StoreContext';
 
 type Priority = 'low' | 'medium' | 'high';
-
-interface TodoItem {
-  id: string;
-  text: string;
-  done: boolean;
-  priority: Priority;
-  dueDate?: string;
-  createdAt: string;
-}
-
-const STORAGE_KEY = 'dayledger_todos';
 
 const PRIORITY_STYLE: Record<Priority, { bg: string; color: string; label: string }> = {
   high: { bg: 'var(--status-danger-bg)', color: 'var(--status-danger-text)', label: 'High' },
@@ -22,57 +12,25 @@ const PRIORITY_STYLE: Record<Priority, { bg: string; color: string; label: strin
 };
 
 export const TodoListTab: React.FC = () => {
-  const [todos, setTodos] = useState<TodoItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as TodoItem[];
-    } catch {
-      // ignore parse errors
-    }
-    return [
-      { id: 't1', text: 'Complete DBMS assignment', done: false, priority: 'high', createdAt: new Date().toISOString() },
-      { id: 't2', text: 'Revise OS scheduling notes', done: true, priority: 'medium', createdAt: new Date().toISOString() },
-    ];
-  });
+  const { data, addTodo: createTodo, toggleTodo, deleteTodo: removeTodo } = useStore();
+  const todos = data.todos ?? [];
 
   const [text, setText] = useState('');
   const [priority, setPriority] = useState<Priority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'done'>('all');
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
-    } catch {
-      // ignore storage quota
-    }
-  }, [todos]);
-
   const addTodo = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    setTodos((prev) => [
-      {
-        id: crypto.randomUUID(),
-        text: text.trim(),
-        done: false,
-        priority,
-        dueDate: dueDate || undefined,
-        createdAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
+    createTodo(text.trim(), priority, dueDate || undefined);
     setText('');
     setDueDate('');
   };
 
-  const toggleTodo = (id: string) => {
-    setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
-  };
-
   const deleteTodo = (id: string, label: string) => {
     if (!confirm(`Delete task "${label}"?`)) return;
-    setTodos((prev) => prev.filter((t) => t.id !== id));
+    removeTodo(id);
   };
 
   const doneCount = todos.filter((t) => t.done).length;
@@ -182,9 +140,9 @@ export const TodoListTab: React.FC = () => {
                     >
                       {t.text}
                     </div>
-                    {t.dueDate && (
+                    {t.due_date && (
                       <div className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                        Due {t.dueDate}
+                        Due {t.due_date}
                       </div>
                     )}
                   </div>

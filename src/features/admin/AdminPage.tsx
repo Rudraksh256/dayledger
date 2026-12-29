@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ShieldCheck, UserPlus, Trash2, Lock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ShieldCheck, UserPlus, Trash2, Lock, Check } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { MAX_USERS } from '../../lib/userCap';
 
@@ -10,6 +10,25 @@ export const AdminPage: React.FC = () => {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [titleDrafts, setTitleDrafts] = useState<Record<number, string>>(() =>
+    Object.fromEntries(data.xpLevels.map((l) => [l.level, l.title]))
+  );
+  const [titlesSaved, setTitlesSaved] = useState(false);
+
+  useEffect(() => {
+    setTitleDrafts(Object.fromEntries(data.xpLevels.map((l) => [l.level, l.title])));
+  }, [data.xpLevels]);
+
+  const handleSaveTitles = () => {
+    data.xpLevels.forEach((lvl) => {
+      const next = (titleDrafts[lvl.level] ?? lvl.title).trim();
+      if (next && next !== lvl.title) {
+        updateXpLevelTitle(lvl.level, next);
+      }
+    });
+    setTitlesSaved(true);
+    setTimeout(() => setTitlesSaved(false), 2000);
+  };
 
   if (!isAdmin) {
     return (
@@ -182,7 +201,22 @@ export const AdminPage: React.FC = () => {
 
       {/* Admin Level Titles Editor */}
       <section className="card p-5 space-y-3">
-        <h2 className="font-semibold text-sm">Level Titles (1 to 12)</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-semibold text-sm">Level Titles (1 to 12)</h2>
+          <button
+            type="button"
+            onClick={handleSaveTitles}
+            className="btn-primary text-xs px-3 py-1.5"
+          >
+            {titlesSaved ? (
+              <>
+                <Check className="w-3.5 h-3.5" /> Saved
+              </>
+            ) : (
+              'Save Titles'
+            )}
+          </button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {data.xpLevels.map((lvl) => (
             <div key={lvl.level} className="flex items-center gap-2">
@@ -193,9 +227,13 @@ export const AdminPage: React.FC = () => {
                 Lv {lvl.level}
               </span>
               <input
-                className="input py-1.5 text-xs"
-                value={lvl.title}
-                onChange={(e) => updateXpLevelTitle(lvl.level, e.target.value)}
+                className="input py-1.5 text-xs flex-1 min-w-0"
+                value={titleDrafts[lvl.level] ?? lvl.title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTitleDrafts((prev) => ({ ...prev, [lvl.level]: val }));
+                  setTitlesSaved(false);
+                }}
               />
               <span className="text-[10px] font-mono tabular-nums shrink-0" style={{ color: 'var(--text-muted)' }}>
                 {lvl.min_xp.toLocaleString()}

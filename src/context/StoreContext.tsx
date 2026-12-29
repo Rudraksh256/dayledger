@@ -6,6 +6,7 @@ import type {
   AttendanceLog,
   Budget,
   Challenge,
+  TodoItem,
   GroupComment,
   GroupExpense,
   GroupMember,
@@ -97,10 +98,16 @@ interface StoreContextValue {
   deleteNote: (id: string) => void;
   // Challenges (custom date range habit checklists)
   createChallenge: (title: string, startDate: string, endDate: string, initialRules?: string[]) => void;
+  updateChallenge: (challengeId: string, patch: { title: string; start_date: string; end_date: string; rules?: string[] }) => void;
   addChallengeRule: (challengeId: string, label: string) => void;
   removeChallengeRule: (challengeId: string, ruleId: string) => void;
   setChallengeLog: (challengeId: string, dateIso: string, ruleId: string, status: 'done' | 'missed' | null) => void;
   deleteChallenge: (challengeId: string) => void;
+
+  // To-Do List
+  addTodo: (text: string, priority: 'low' | 'medium' | 'high', dueDate?: string) => void;
+  toggleTodo: (id: string) => void;
+  deleteTodo: (id: string) => void;
   // Split
   createGroup: (name: string, kind: SplitGroup['kind']) => void;
   addGroupMember: (groupId: string, displayName: string, upiId?: string) => void;
@@ -257,6 +264,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         budgetsRes,
         recRes,
         loansRes,
+        notesRes,
+        challengesRes,
+        todosRes,
         allowedRes,
       ] = await Promise.all([
         supabase.from('habits').select('*').is('deleted_at', null),
@@ -268,6 +278,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         supabase.from('budgets').select('*').is('deleted_at', null),
         supabase.from('recurring_rules').select('*').is('deleted_at', null),
         supabase.from('loans').select('*, loan_repayments(*)').is('deleted_at', null),
+        supabase.from('notes').select('*').is('deleted_at', null),
+        supabase.from('challenges').select('*').is('deleted_at', null),
+        supabase.from('todos').select('*').is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('allowed_emails').select('*').order('created_at', { ascending: true }),
       ]);
 
@@ -286,6 +299,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ...l,
             repayments: l.loan_repayments ?? [],
           })) || prev.loans,
+        notes: (notesRes.data as NoteItem[]) ?? prev.notes,
+        challenges: (challengesRes.data as Challenge[]) ?? prev.challenges,
+        todos: (todosRes.data as TodoItem[]) ?? prev.todos ?? [],
         allowedEmails: (allowedRes.data as AllowedEmail[]) ?? prev.allowedEmails,
       }));
     } catch {
@@ -295,7 +311,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  // Flush offline outbox when online
+  // Flush offline outbox quickly in parallel; drop permanently invalid rows so UI never sticks on "Syncing"
   const flushOutbox = useCallback(async () => {
     if (!navigator.onLine || !supabase || authMode !== 'supabase') {
       const queued = await listQueuedMutations().catch(() => []);
@@ -309,20 +325,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     setIsSyncing(true);
     try {
+      // Deduplicate queued mutations per (table, id) so rapid edits only send the latest state
+      const latestByKey = new Map<string, (typeof queued)[number]>();
+      const supersededIds: string[] = [];
       for (const m of queued) {
-        const { error } =
-          m.op === 'upsert'
-            ? await supabase.from(m.table).upsert(m.payload, { onConflict: 'id' })
-            : await supabase
-                .from(m.table)
-                .update({ deleted_at: new Date().toISOString() })
-                .eq('id', String(m.payload.id));
-        if (!error) {
-          await removeQueuedMutation(m.id);
-        }
+        const key = `${m.table}:${String(m.payload.id ?? '')}`;
+        const prev = latestByKey.get(key);
+        if (prev) supersededIds.push(prev.id);
+        latestByKey.set(key, m);
       }
+      if (supersededIds.length > 0) {
+        await Promise.all(supersededIds.map((id) => removeQueuedMutation(id)));
+      }
+      const deduped = Array.from(latestByKey.values());
+
+      await Promise.all(
+        deduped.map(async (m) => {
+          const { error } =
+            m.op === 'upsert'
+              ? await supabase!.from(m.table).upsert(m.payload, { onConflict: 'id' })
+              : await supabase!
+                  .from(m.table)
+                  .update({ deleted_at: new Date().toISOString() })
+                  .eq('id', String(m.payload.id));
+          if (!error) {
+            await removeQueuedMutation(m.id);
+          } else {
+            const code = error.code ?? '';
+            // Drop permanently rejected schema/UUID/RLS mutations so the queue never deadlocks
+            if (
+              code.startsWith('22') ||
+              code.startsWith('23') ||
+              code.startsWith('42') ||
+              code.startsWith('PGRST')
+            ) {
+              await removeQueuedMutation(m.id);
+            }
+          }
+        })
+      );
     } finally {
-      const remaining = await listQueuedMutations();
+      const remaining = await listQueuedMutations().catch(() => []);
       setPendingSyncCount(remaining.length);
       setIsSyncing(false);
     }
@@ -347,57 +390,78 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Boot auth session & IndexedDB cache
   useEffect(() => {
-    const boot = async () => {
-      if (isSupabaseConfigured && supabase) {
-        const { data: sessData } = await supabase.auth.getSession();
-        if (sessData.session) {
-          setSession(sessData.session);
-          setAuthMode('supabase');
-          const cached = await loadCachedState(sessData.session.user.id);
-          if (cached) {
-            setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
-            if (cached.settings.pin_hash) setIsLocked(true);
-          } else {
-            const name =
-              sessData.session.user.user_metadata?.full_name ??
-              sessData.session.user.email?.split('@')[0] ??
-              'Student';
-            setData(createSeedData(name));
-          }
-          void hydrateFromSupabase(sessData.session.user.id);
-        } else if (localStorage.getItem('dayledger_local_mode') === '1') {
-          const cached = await loadCachedState(LOCAL_USER_ID);
-          if (cached) {
-            setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
-            if (cached.settings.pin_hash) setIsLocked(true);
-          }
-          setAuthMode('local');
-        } else {
-          setAuthMode('signed-out');
-        }
+    let settled = false;
+    const safetyTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        initializedRef.current = true;
+        setAuthMode(localStorage.getItem('dayledger_local_mode') === '1' ? 'local' : 'signed-out');
+      }
+    }, 4000);
 
-        const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-          setSession(nextSession);
-          if (nextSession) {
+    const boot = async () => {
+      try {
+        if (isSupabaseConfigured && supabase) {
+          const { data: sessData } = await supabase.auth.getSession();
+          if (sessData.session) {
+            setSession(sessData.session);
             setAuthMode('supabase');
-            void hydrateFromSupabase(nextSession.user.id);
+            const cached = await loadCachedState(sessData.session.user.id).catch(() => null);
+            if (cached) {
+              setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
+              if (cached.settings.pin_hash) setIsLocked(true);
+            } else {
+              const name =
+                sessData.session.user.user_metadata?.full_name ??
+                sessData.session.user.email?.split('@')[0] ??
+                'Student';
+              setData(createSeedData(name));
+            }
+            void hydrateFromSupabase(sessData.session.user.id);
+          } else if (localStorage.getItem('dayledger_local_mode') === '1') {
+            const cached = await loadCachedState(LOCAL_USER_ID).catch(() => null);
+            if (cached) {
+              setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
+              if (cached.settings.pin_hash) setIsLocked(true);
+            }
+            setAuthMode('local');
+          } else {
+            setAuthMode('signed-out');
           }
-        });
-        initializedRef.current = true;
-        return () => listener.subscription.unsubscribe();
-      } else {
-        const cached = await loadCachedState(LOCAL_USER_ID);
-        if (cached) {
-          setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
-          if (cached.settings.pin_hash) setIsLocked(true);
-          setAuthMode('local');
+
+          const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+            setSession(nextSession);
+            if (nextSession) {
+              setAuthMode('supabase');
+              void hydrateFromSupabase(nextSession.user.id);
+            }
+          });
+          settled = true;
+          clearTimeout(safetyTimer);
+          initializedRef.current = true;
+          return () => listener.subscription.unsubscribe();
         } else {
-          setAuthMode('signed-out');
+          const cached = await loadCachedState(LOCAL_USER_ID).catch(() => null);
+          if (cached) {
+            setData({ ...cached, trash: cached.trash ?? [], allowedEmails: cached.allowedEmails ?? [] });
+            if (cached.settings.pin_hash) setIsLocked(true);
+            setAuthMode('local');
+          } else {
+            setAuthMode('signed-out');
+          }
+          settled = true;
+          clearTimeout(safetyTimer);
+          initializedRef.current = true;
         }
+      } catch {
+        settled = true;
+        clearTimeout(safetyTimer);
         initializedRef.current = true;
+        setAuthMode(localStorage.getItem('dayledger_local_mode') === '1' ? 'local' : 'signed-out');
       }
     };
     void boot();
+    return () => clearTimeout(safetyTimer);
   }, [hydrateFromSupabase]);
 
   // Persist to IndexedDB whenever data changes
@@ -850,6 +914,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         item.entity === 'loan' ? prev.loans.map((l) => (l.id === item.id ? { ...l, deleted_at: null } : l)) : prev.loans,
       notes:
         item.entity === 'note' ? (prev.notes ?? []).map((n) => (n.id === item.id ? { ...n, deleted_at: null } : n)) : prev.notes ?? [],
+      challenges:
+        item.entity === 'challenge' && item.snapshot
+          ? [item.snapshot as Challenge, ...(prev.challenges ?? []).filter((c) => c.id !== item.id)]
+          : prev.challenges ?? [],
+      todos:
+        item.entity === 'todo' && item.snapshot
+          ? [item.snapshot as TodoItem, ...(prev.todos ?? []).filter((t) => t.id !== item.id)]
+          : prev.todos ?? [],
     }));
     const tableMap = {
       habit: 'habits',
@@ -857,6 +929,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       transaction: 'transactions',
       loan: 'loans',
       note: 'notes',
+      challenge: 'challenges',
+      todo: 'todos',
     } as const;
     void enqueueSync(tableMap[item.entity], 'upsert', { id: item.id, deleted_at: null });
   };
@@ -929,30 +1003,66 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       created_at: new Date().toISOString(),
     };
     setData((prev) => ({ ...prev, challenges: [ch, ...(prev.challenges ?? [])] }));
+    void enqueueSync('challenges', 'upsert', ch as unknown as Record<string, unknown>);
+  };
+
+  const updateChallenge = (
+    challengeId: string,
+    patch: { title: string; start_date: string; end_date: string; rules?: string[] }
+  ) => {
+    const cleanTitle = patch.title.trim();
+    if (!cleanTitle) return;
+    setData((prev) => {
+      const next = (prev.challenges ?? []).map((c) => {
+        if (c.id !== challengeId) return c;
+        let nextRules = c.rules;
+        if (patch.rules) {
+          const byLabel = new Map(c.rules.map((r) => [r.label.toLowerCase(), r]));
+          nextRules = patch.rules
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .map((label) => byLabel.get(label.toLowerCase()) ?? { id: crypto.randomUUID(), label });
+        }
+        return {
+          ...c,
+          title: cleanTitle,
+          start_date: patch.start_date,
+          end_date: patch.end_date,
+          rules: nextRules,
+        };
+      });
+      const updated = next.find((c) => c.id === challengeId);
+      if (updated) void enqueueSync('challenges', 'upsert', updated as unknown as Record<string, unknown>);
+      return { ...prev, challenges: next };
+    });
   };
 
   const addChallengeRule = (challengeId: string, label: string) => {
     const clean = label.trim();
     if (!clean) return;
-    setData((prev) => ({
-      ...prev,
-      challenges: (prev.challenges ?? []).map((c) =>
+    setData((prev) => {
+      const next = (prev.challenges ?? []).map((c) =>
         c.id !== challengeId
           ? c
           : { ...c, rules: [...c.rules, { id: crypto.randomUUID(), label: clean }] }
-      ),
-    }));
+      );
+      const updated = next.find((c) => c.id === challengeId);
+      if (updated) void enqueueSync('challenges', 'upsert', updated as unknown as Record<string, unknown>);
+      return { ...prev, challenges: next };
+    });
   };
 
   const removeChallengeRule = (challengeId: string, ruleId: string) => {
-    setData((prev) => ({
-      ...prev,
-      challenges: (prev.challenges ?? []).map((c) =>
+    setData((prev) => {
+      const next = (prev.challenges ?? []).map((c) =>
         c.id !== challengeId
           ? c
           : { ...c, rules: c.rules.filter((r) => r.id !== ruleId) }
-      ),
-    }));
+      );
+      const updated = next.find((c) => c.id === challengeId);
+      if (updated) void enqueueSync('challenges', 'upsert', updated as unknown as Record<string, unknown>);
+      return { ...prev, challenges: next };
+    });
   };
 
   const setChallengeLog = (
@@ -963,23 +1073,86 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ) => {
     // Only today's challenge status can be edited; past/future days are locked
     if (dateIso !== todayIso()) return;
-    setData((prev) => ({
-      ...prev,
-      challenges: (prev.challenges ?? []).map((c) => {
+    setData((prev) => {
+      const next = (prev.challenges ?? []).map((c) => {
         if (c.id !== challengeId) return c;
         const dayLogs = { ...(c.logs[dateIso] ?? {}) };
         if (status === null) delete dayLogs[ruleId];
         else dayLogs[ruleId] = status;
         return { ...c, logs: { ...c.logs, [dateIso]: dayLogs } };
-      }),
-    }));
+      });
+      const updated = next.find((c) => c.id === challengeId);
+      if (updated) void enqueueSync('challenges', 'upsert', updated as unknown as Record<string, unknown>);
+      return { ...prev, challenges: next };
+    });
   };
 
   const deleteChallenge = (challengeId: string) => {
+    const target = (data.challenges ?? []).find((c) => c.id === challengeId);
+    if (!target) return;
+    const item: TrashItem = {
+      id: challengeId,
+      entity: 'challenge',
+      label: target.title,
+      deleted_at: new Date().toISOString(),
+      snapshot: target,
+    };
     setData((prev) => ({
       ...prev,
       challenges: (prev.challenges ?? []).filter((c) => c.id !== challengeId),
+      trash: [item, ...prev.trash],
     }));
+    showUndoToast(item);
+    void enqueueSync('challenges', 'delete', { id: challengeId });
+  };
+
+  // --- To-Do List (synced to Supabase public.todos) ---
+  const addTodo = (text: string, priority: 'low' | 'medium' | 'high', dueDate?: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const now = new Date().toISOString();
+    const item: TodoItem = {
+      id: crypto.randomUUID(),
+      text: clean,
+      done: false,
+      priority,
+      due_date: dueDate || null,
+      created_at: now,
+      updated_at: now,
+    };
+    setData((prev) => ({ ...prev, todos: [item, ...(prev.todos ?? [])] }));
+    void enqueueSync('todos', 'upsert', item as unknown as Record<string, unknown>);
+  };
+
+  const toggleTodo = (id: string) => {
+    const now = new Date().toISOString();
+    setData((prev) => {
+      const next = (prev.todos ?? []).map((t) =>
+        t.id === id ? { ...t, done: !t.done, updated_at: now } : t
+      );
+      const updated = next.find((t) => t.id === id);
+      if (updated) void enqueueSync('todos', 'upsert', updated as unknown as Record<string, unknown>);
+      return { ...prev, todos: next };
+    });
+  };
+
+  const deleteTodo = (id: string) => {
+    const target = (data.todos ?? []).find((t) => t.id === id);
+    if (!target) return;
+    const item: TrashItem = {
+      id,
+      entity: 'todo',
+      label: target.text,
+      deleted_at: new Date().toISOString(),
+      snapshot: target,
+    };
+    setData((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).filter((t) => t.id !== id),
+      trash: [item, ...prev.trash],
+    }));
+    showUndoToast(item);
+    void enqueueSync('todos', 'delete', { id });
   };
 
   // --- Admin Invite List (capped at 30) ---
@@ -1373,6 +1546,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     squadProfiles: data.squadProfiles ?? [],
     notes: (data.notes ?? []).filter((n) => !n.deleted_at),
     challenges: data.challenges ?? [],
+    todos: data.todos ?? [],
   };
 
   return (
@@ -1419,10 +1593,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateNote,
         deleteNote,
         createChallenge,
+        updateChallenge,
         addChallengeRule,
         removeChallengeRule,
         setChallengeLog,
         deleteChallenge,
+        addTodo,
+        toggleTodo,
+        deleteTodo,
         createGroup,
         addGroupMember,
         toggleSimplifyDebts,
