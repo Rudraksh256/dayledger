@@ -144,7 +144,7 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [authMode, setAuthMode] = useState<'loading' | 'signed-out' | 'supabase' | 'local'>('loading');
-  const [data, setData] = useState<AppData>(() => createSeedData());
+  const [data, setData] = useState<AppData>(() => createEmptyUserData());
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
@@ -402,6 +402,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const boot = async () => {
       try {
         if (isSupabaseConfigured && supabase) {
+          // Subscribe BEFORE getSession() so OAuth callbacks (?code= or #access_token=) are never missed
+          const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+            setSession(nextSession);
+            if (nextSession) {
+              settled = true;
+              clearTimeout(safetyTimer);
+              initializedRef.current = true;
+              setAuthMode('supabase');
+              void hydrateFromSupabase(nextSession.user.id);
+            }
+          });
+
+          const hasOAuthParams =
+            window.location.search.includes('code=') ||
+            window.location.hash.includes('access_token=');
+
           const { data: sessData } = await supabase.auth.getSession();
           if (sessData.session) {
             setSession(sessData.session);
@@ -418,6 +434,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               setData(createEmptyUserData(name));
             }
             void hydrateFromSupabase(sessData.session.user.id);
+          } else if (hasOAuthParams) {
+            // Wait briefly for Supabase to finish exchanging the OAuth code/token
+            // instead of flashing the sign-in screen.
           } else if (localStorage.getItem('dayledger_local_mode') === '1') {
             const cached = await loadCachedState(LOCAL_USER_ID).catch(() => null);
             if (cached) {
@@ -429,16 +448,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setAuthMode('signed-out');
           }
 
-          const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-            setSession(nextSession);
-            if (nextSession) {
-              setAuthMode('supabase');
-              void hydrateFromSupabase(nextSession.user.id);
-            }
-          });
-          settled = true;
-          clearTimeout(safetyTimer);
-          initializedRef.current = true;
+          if (!hasOAuthParams || sessData.session) {
+            settled = true;
+            clearTimeout(safetyTimer);
+            initializedRef.current = true;
+          }
           return () => listener.subscription.unsubscribe();
         } else {
           const cached = await loadCachedState(LOCAL_USER_ID).catch(() => null);
