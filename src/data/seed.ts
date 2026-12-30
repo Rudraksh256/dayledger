@@ -41,7 +41,7 @@ export function createEmptyUserData(displayName = 'Student'): AppData {
     todos: [],
     challenges: [
       {
-        id: 'ch-jan-30',
+        id: crypto.randomUUID(),
         title: 'Default Challenge (Starter)',
         start_date: today,
         end_date: addDays(today, 29),
@@ -465,7 +465,7 @@ export function createSeedData(displayName = 'Aarav'): AppData {
     ],
     challenges: [
       {
-        id: 'ch-jan-30',
+        id: crypto.randomUUID(),
         title: 'Default Challenge (Starter)',
         start_date: addDays(today, -30),
         end_date: today,

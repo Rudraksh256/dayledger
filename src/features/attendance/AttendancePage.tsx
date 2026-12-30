@@ -4,6 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { computeAttendanceStats, projectSemesterEnd } from '../../lib/attendance';
 import { todayIso } from '../../lib/dates';
 import type { AttendanceStatus, Subject } from '../../types/models';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { WeeklyTimetable } from './WeeklyTimetable';
 
@@ -224,8 +225,8 @@ export const AttendancePage: React.FC = () => {
                     <Pencil className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => {
-                      if (confirm(`Delete subject "${s.name}"? You can undo or restore it from Trash for 30 days.`)) {
+                    onClick={async () => {
+                      if (await askConfirm(`Delete subject "${s.name}"? You can undo or restore it from Trash for 30 days.`)) {
                         deleteSubject(s.id);
                       }
                     }}

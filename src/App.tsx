@@ -22,6 +22,7 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FormValidationGuard } from './components/FormValidationGuard';
 import { CommandPalette } from './components/ui/CommandPalette';
+import { ConfirmHost } from './components/ui/ConfirmModal';
 import type { NavTab } from './types/models';
 
 const SHORTCUTS: Record<string, NavTab> = {
@@ -104,7 +105,17 @@ const AppInner: React.FC = () => {
       if (mapped && (mapped !== 'admin' || isAdmin)) setTab(mapped);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const onWheel = () => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement && el.type === 'number') {
+        el.blur();
+      }
+    };
+    window.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+    };
   }, [isAdmin]);
 
   if (authMode === 'loading') {
@@ -156,6 +167,7 @@ const AppInner: React.FC = () => {
       <XpFeedback />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isAdmin={isAdmin} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={setTab} />
+      <ConfirmHost />
     </Layout>
     </MotionConfig>
   );

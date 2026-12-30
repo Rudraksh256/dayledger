@@ -24,8 +24,11 @@ import {
 } from '../../lib/money';
 import { todayIso } from '../../lib/dates';
 import { computeLevelProgress } from '../../lib/xp';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { DatePicker } from '../../components/ui/DatePicker';
 import type { SplitGroup, SplitMethod } from '../../types/models';
+
+const SPLIT_CATEGORIES = ['Food', 'Hostel', 'Travel', 'Utilities', 'Fun', 'Other'];
 
 export const SplitPage: React.FC = () => {
   const {
@@ -60,6 +63,19 @@ export const SplitPage: React.FC = () => {
   const [expTotal, setExpTotal] = useState('');
   const [expDate, setExpDate] = useState(todayIso());
   const [expCat, setExpCat] = useState('Food');
+  const [customExpCat, setCustomExpCat] = useState('');
+  const splitCustomCategories = Array.from(
+    new Set(
+      data.groups
+        .flatMap((g) => g.expenses.map((e) => e.category_name))
+        .filter((c): c is string => Boolean(c) && !SPLIT_CATEGORIES.includes(c))
+    )
+  );
+  const allSplitCategories = [
+    ...splitCustomCategories,
+    ...SPLIT_CATEGORIES.filter((c) => c !== 'Other'),
+    'Other',
+  ];
   const [expPayerId, setExpPayerId] = useState('');
   const [splitMethod, setSplitMethod] = useState<SplitMethod>('equal');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -92,6 +108,11 @@ export const SplitPage: React.FC = () => {
     const payer = expPayerId || myMember?.id || group.members[0]?.id;
     if (!totalPaise || !payer) return;
 
+    if (totalPaise > 100000000) {
+      setExpError('Maximum amount allowed is ₹10,00,000 (10 lakh).');
+      return;
+    }
+
     const rawInputs = participants.map((id) => {
       const val = Number(splitInputs[id] ?? (splitMethod === 'equal' ? 1 : 0));
       return {
@@ -106,12 +127,13 @@ export const SplitPage: React.FC = () => {
       return;
     }
 
+    const finalExpCat = expCat === '__custom__' ? customExpCat.trim() || 'Other' : expCat;
     setExpError('');
     addGroupExpense(group.id, {
       description: expDesc.trim(),
       total_paise: totalPaise,
       expense_date: expDate,
-      category_name: expCat,
+      category_name: finalExpCat,
       split_method: splitMethod,
       payers: [{ member_id: payer, amount_paise: totalPaise }],
       shares: calc.shares,
@@ -119,6 +141,10 @@ export const SplitPage: React.FC = () => {
     setExpDesc('');
     setExpTotal('');
     setSplitInputs({});
+    if (expCat === '__custom__') {
+      setExpCat(finalExpCat);
+      setCustomExpCat('');
+    }
     setShowExpForm(false);
   };
 
@@ -288,7 +314,20 @@ export const SplitPage: React.FC = () => {
               <h3 className="font-semibold">New Group Expense</h3>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input className="input sm:col-span-2" placeholder="Description (e.g. Grocery run)" value={expDesc} onChange={(e) => setExpDesc(e.target.value)} required />
-                <input className="input" type="number" step="0.01" placeholder="Total (₹)" value={expTotal} onChange={(e) => setExpTotal(e.target.value)} required />
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="1000000"
+                  placeholder="Total (max ₹10L)"
+                  value={expTotal}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === '' || Number(v) <= 1000000) setExpTotal(v);
+                  }}
+                  required
+                />
                 <DatePicker value={expDate} onChange={(v) => v && setExpDate(v)} title="Expense date" />
                 <select className="input" value={expPayerId} onChange={(e) => setExpPayerId(e.target.value)}>
                   {group.members.map((m) => <option key={m.id} value={m.id}>Paid by {m.display_name}</option>)}
@@ -299,9 +338,19 @@ export const SplitPage: React.FC = () => {
                   <option value="percentage">Percentage (%)</option>
                   <option value="shares">By shares</option>
                 </select>
-                <select className="input" value={expCat} onChange={(e) => setExpCat(e.target.value)}>
-                  {['Food', 'Hostel', 'Travel', 'Utilities', 'Fun', 'Other'].map((c) => <option key={c} value={c}>{c}</option>)}
+                <select className="input min-w-0 truncate" value={expCat} onChange={(e) => setExpCat(e.target.value)}>
+                  {allSplitCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                  <option value="__custom__">+ Custom…</option>
                 </select>
+                {expCat === '__custom__' && (
+                  <input
+                    className="input sm:col-span-2"
+                    placeholder="Type custom category (e.g. Tickets, Snacks)..."
+                    value={customExpCat}
+                    onChange={(e) => setCustomExpCat(e.target.value)}
+                    required
+                  />
+                )}
               </div>
               <div className="space-y-2">
                 <div className="text-xs font-medium text-slate-500">Split between:</div>
@@ -519,8 +568,8 @@ export const SplitPage: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-base">{formatPaise(exp.total_paise, currency)}</span>
                     <button
-                      onClick={() => {
-                        if (confirm(`Delete group expense "${exp.description}"? This will also remove your synced share from Personal Money.`)) {
+                      onClick={async () => {
+                        if (await askConfirm(`Delete group expense "${exp.description}"? This will also remove your synced share from Personal Money.`)) {
                           deleteGroupExpense(group.id, exp.id);
                         }
                       }}

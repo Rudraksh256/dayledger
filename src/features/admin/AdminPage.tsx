@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, UserPlus, Trash2, Lock, Check } from 'lucide-react';
+import { askConfirm } from '../../components/ui/ConfirmModal';
+import { ShieldCheck, Trash2, Lock, Check } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { MAX_USERS } from '../../lib/userCap';
 
 export const AdminPage: React.FC = () => {
-  const { data, isAdmin, addAllowedEmail, removeAllowedEmail, updateXpConfig, updateXpLevelTitle } = useStore();
-  const [email, setEmail] = useState('');
-  const [note, setNote] = useState('');
+  const { data, isAdmin, removeAllowedEmail, updateXpConfig, updateXpLevelTitle } = useStore();
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
   const [titleDrafts, setTitleDrafts] = useState<Record<number, string>>(() =>
     Object.fromEntries(data.xpLevels.map((l) => [l.level, l.title]))
   );
@@ -42,21 +40,6 @@ export const AdminPage: React.FC = () => {
   const pct = Math.min(100, Math.round((used / MAX_USERS) * 100));
   const atCap = used >= MAX_USERS;
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setMessage('');
-    setBusy(true);
-    const err = await addAllowedEmail(email, note);
-    if (err) setError(err);
-    else {
-      setMessage('Added to invite list.');
-      setEmail('');
-      setNote('');
-    }
-    setBusy(false);
-  };
-
   const handleRemove = async (targetEmail: string) => {
     setError('');
     setMessage('');
@@ -69,7 +52,7 @@ export const AdminPage: React.FC = () => {
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <ShieldCheck className="w-6 h-6 text-brand-600" /> Admin — Invite List
+          <ShieldCheck className="w-6 h-6" style={{ color: 'var(--status-ok)' }} /> Admin - Invite List
         </h1>
         <p className="text-sm text-slate-500 mt-1">
           Invite-only access capped at {MAX_USERS} registered users, enforced on the server.
@@ -88,14 +71,20 @@ export const AdminPage: React.FC = () => {
       <section className="card p-5 space-y-3">
         <div className="flex items-center justify-between text-sm">
           <span className="font-semibold">Registered User Capacity</span>
-          <span className={`font-bold ${atCap ? 'text-rose-600' : 'text-brand-600'}`}>
+          <span
+            className="font-mono font-bold tabular-nums"
+            style={{ color: atCap ? 'var(--status-danger-text)' : 'var(--status-ok)' }}
+          >
             {used} / {MAX_USERS} places used
           </span>
         </div>
-        <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div className="h-3 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--accent-soft)' }}>
           <div
-            className={`h-full transition-all ${atCap ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-brand-600'}`}
-            style={{ width: `${pct}%` }}
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${pct}%`,
+              backgroundColor: atCap ? 'var(--status-err)' : pct >= 80 ? 'var(--status-warn-text)' : 'var(--status-ok)',
+            }}
           />
         </div>
         <p className="text-xs text-slate-500">
@@ -104,34 +93,6 @@ export const AdminPage: React.FC = () => {
             : `${MAX_USERS - used} seat(s) remaining. Group invite links cannot bypass this limit.`}
         </p>
       </section>
-
-      {/* Add Email Form */}
-      <form onSubmit={handleAdd} className="card p-5 space-y-3">
-        <h2 className="font-semibold text-sm">Add Allowed Email</h2>
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="email"
-            required
-            className="input flex-1 min-w-[200px]"
-            placeholder="friend@college.edu"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={atCap || busy}
-          />
-          <input
-            className="input w-44"
-            placeholder="Label / note (optional)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            disabled={atCap || busy}
-          />
-          <button type="submit" disabled={atCap || busy} className="btn-primary shrink-0">
-            <UserPlus className="w-4 h-4" /> Invite
-          </button>
-        </div>
-        {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
-        {message && <p className="text-xs text-emerald-600 font-medium">{message}</p>}
-      </form>
 
       {/* Invite List */}
       <section className="card divide-y divide-slate-100 dark:divide-slate-800">
@@ -149,8 +110,8 @@ export const AdminPage: React.FC = () => {
               {entry.note && <div className="text-xs text-slate-500">{entry.note}</div>}
             </div>
             <button
-              onClick={() => {
-                if (confirm(`Remove "${entry.email}" from the invite list?`)) {
+              onClick={async () => {
+                if (await askConfirm(`Remove "${entry.email}" from the invite list?`)) {
                   void handleRemove(entry.email);
                 }
               }}

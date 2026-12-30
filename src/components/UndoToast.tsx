@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { RotateCcw, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
@@ -6,7 +7,7 @@ export const UndoToast: React.FC = () => {
   const { lastDeleted, undoLastDelete, clearLastDeleted } = useStore();
   if (!lastDeleted) return null;
 
-  return (
+  return createPortal(
     <div className="fixed undo-toast-pos z-50 w-[calc(100%-1.5rem)] max-w-sm">
       <div
         role="status"
@@ -38,6 +39,7 @@ export const UndoToast: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { Plus, Flame, Award, SkipForward, Archive, Trash2, Check, Minus, Pencil, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { addDays, todayIso, WEEKDAY_LABELS } from '../../lib/dates';
@@ -278,8 +279,8 @@ export const HabitsPage: React.FC = () => {
                       <Archive className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(`Delete habit "${h.name}"? You can undo or restore it from Trash for 30 days.`)) {
+                      onClick={async () => {
+                        if (await askConfirm(`Delete habit "${h.name}"? You can undo or restore it from Trash for 30 days.`)) {
                           deleteHabit(h.id);
                         }
                       }}

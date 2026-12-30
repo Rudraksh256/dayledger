@@ -562,19 +562,28 @@ export const ReportsPage: React.FC = () => {
 
             <div className="card p-5 space-y-3">
               <h2 className="font-semibold text-sm">Budget vs Actual</h2>
-              <div className="h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={budgetData}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
-                    <XAxis dataKey="name" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend />
-                    <Bar dataKey="Budget" fill="#475569" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="Actual" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              {budgetData.length === 0 ? (
+                <div
+                  className="h-56 flex items-center justify-center rounded-xl p-4 text-center text-xs"
+                  style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}
+                >
+                  Set a monthly budget in Money to compare Budget vs Actual.
+                </div>
+              ) : (
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={budgetData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
+                      <XAxis dataKey="name" fontSize={12} />
+                      <YAxis fontSize={12} />
+                      <Tooltip cursor={{ fill: 'var(--accent-soft)' }} contentStyle={tooltipStyle} />
+                      <Legend />
+                      <Bar dataKey="Budget" fill="#475569" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="Actual" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
               <div className="space-y-2 pt-1">
                 {budgetData.map((b) => (
                   <div key={b.name} className="text-xs space-y-1">

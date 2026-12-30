@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Plus, Trash2, X, Clock, MapPin } from 'lucide-react';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import type { Subject, TimetableSlot } from '../../types/models';
 
 const START_HOUR = 7;
@@ -189,10 +190,10 @@ export const WeeklyTimetable: React.FC<Props> = ({
     setModalOpen(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!editingSlot) return;
     const sub = subjects.find((s) => s.id === editingSlot.subject_id);
-    if (confirm(`Remove "${sub?.name ?? 'Class'}" (${editingSlot.start_time} to ${editingSlot.end_time})?`)) {
+    if (await askConfirm(`Remove "${sub?.name ?? 'Class'}" (${editingSlot.start_time} to ${editingSlot.end_time})?`)) {
       onDeleteSlot(editingSlot.id);
       setModalOpen(false);
     }

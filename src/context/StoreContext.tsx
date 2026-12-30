@@ -224,7 +224,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     undoTimerRef.current = window.setTimeout(() => {
       setLastDeleted(null);
       undoTimerRef.current = null;
-    }, 10000);
+    }, 6000);
   }, []);
 
   const clearLastDeleted = useCallback(() => {
@@ -471,6 +471,64 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     void saveCachedState(userId, data);
   }, [data, userId, authMode]);
 
+  // Auto-post due recurring rules (expense/income) and advance next_run_date safely
+  useEffect(() => {
+    if (!initializedRef.current) return;
+    if (authMode === 'signed-out' || authMode === 'loading') return;
+    const today = todayIso();
+    const dueRules = (data.recurringRules ?? []).filter(
+      (r) => r.active && r.next_run_date <= today
+    );
+    if (dueRules.length === 0) return;
+
+    const advanceDate = (iso: string, cadence: string): string => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const next = cadence === 'weekly' ? new Date(y, m - 1, d + 7) : new Date(y, m, d);
+      return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+    };
+
+    const newTxns: Transaction[] = [];
+    const updatedRules = data.recurringRules.map((r) => {
+      if (!r.active || r.next_run_date > today) return r;
+      let nextDate = r.next_run_date;
+      let guard = 0;
+      while (nextDate <= today && guard < 12) {
+        const txn: Transaction = {
+          id: crypto.randomUUID(),
+          user_id: userId,
+          type: r.type,
+          amount_paise: r.amount_paise,
+          txn_date: nextDate,
+          category_name: r.category_name,
+          mode: r.mode,
+          description: r.description || `${r.category_name} (Recurring)`,
+          source_type: 'manual',
+          source_ref_id: r.id,
+          created_at: new Date().toISOString(),
+        };
+        newTxns.push(txn);
+        nextDate = advanceDate(nextDate, r.cadence);
+        guard += 1;
+      }
+      return { ...r, next_run_date: nextDate };
+    });
+
+    if (newTxns.length === 0) return;
+    setData((prev) => ({
+      ...prev,
+      transactions: [...newTxns, ...prev.transactions],
+      recurringRules: updatedRules,
+    }));
+    for (const t of newTxns) {
+      void enqueueSync('transactions', 'upsert', t as unknown as Record<string, unknown>);
+    }
+    for (const r of updatedRules) {
+      if (dueRules.some((d) => d.id === r.id)) {
+        void enqueueSync('recurring_rules', 'upsert', r as unknown as Record<string, unknown>);
+      }
+    }
+  }, [authMode, data.recurringRules, userId]);
+
   const applyTheme = useCallback((pref: UserSettings['theme']) => {
     const root = document.documentElement;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -511,6 +569,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   .eq('id', String(payload.id));
           if (!error) {
             await removeQueuedMutation(mutation.id);
+          } else {
+            const code = error.code ?? '';
+            // Drop permanently rejected schema/UUID/RLS errors immediately so no user ever sticks on "Syncing"
+            if (
+              code.startsWith('22') ||
+              code.startsWith('23') ||
+              code.startsWith('42') ||
+              code.startsWith('PGRST')
+            ) {
+              await removeQueuedMutation(mutation.id);
+            }
           }
         } finally {
           const rem = await listQueuedMutations();

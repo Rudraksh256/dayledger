@@ -16,6 +16,7 @@ import {
   Edit3,
   FileText,
 } from 'lucide-react';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { useStore } from '../../context/StoreContext';
 import { todayIso } from '../../lib/dates';
 import { PASTEL_PALETTE } from '../../components/ui/SquircleIcon';
@@ -346,8 +347,8 @@ export const NotesPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm(`Delete page "${active.title}"? You can undo or restore it from Trash for 30 days.`)) {
+                  onClick={async () => {
+                    if (await askConfirm(`Delete page "${active.title}"? You can undo or restore it from Trash for 30 days.`)) {
                       deleteNote(active.id);
                     }
                   }}

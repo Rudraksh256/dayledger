@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Plus, Trash2, Check, X, ChevronLeft, ChevronRight, Flame, Pencil } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { addDays, todayIso } from '../../lib/dates';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { DatePicker } from '../../components/ui/DatePicker';
 
 function daysBetween(startIso: string, endIso: string): number {
@@ -241,8 +242,8 @@ export const ChallengesTab: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm(`Delete challenge "${active.title}"? You can create a new one anytime.`)) {
+                  onClick={async () => {
+                    if (await askConfirm(`Delete challenge "${active.title}"? You can create a new one anytime.`)) {
                       deleteChallenge(active.id);
                     }
                   }}
@@ -612,8 +613,8 @@ export const ChallengesTab: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Remove "${rule.label}" from this challenge?`)) {
+                        onClick={async () => {
+                          if (await askConfirm(`Remove "${rule.label}" from this challenge?`)) {
                             removeChallengeRule(active.id, rule.id);
                           }
                         }}

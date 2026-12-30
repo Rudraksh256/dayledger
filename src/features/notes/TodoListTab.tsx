@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Check } from 'lucide-react';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import { useStore } from '../../context/StoreContext';
 
 type Priority = 'low' | 'medium' | 'high';
@@ -28,8 +29,8 @@ export const TodoListTab: React.FC = () => {
     setDueDate('');
   };
 
-  const deleteTodo = (id: string, label: string) => {
-    if (!confirm(`Delete task "${label}"?`)) return;
+  const deleteTodo = async (id: string, label: string) => {
+    if (!(await askConfirm(`Delete task "${label}"?`))) return;
     removeTodo(id);
   };
 

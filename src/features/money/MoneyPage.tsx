@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Search, AlertTriangle, HandCoins, Repeat, Play, Download } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { formatPaise, parseRupeesToPaise } from '../../lib/money';
-import { addDays, currentMonthIso, todayIso } from '../../lib/dates';
+import { addDays, currentMonthIso, formatDisplayDate, todayIso } from '../../lib/dates';
 import { exportTransactionsCsv } from '../../lib/export';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { askConfirm } from '../../components/ui/ConfirmModal';
 import type { LoanDirection, PaymentMode, RecurringCadence, TxnType } from '../../types/models';
 
 const CATEGORIES = ['Food', 'Transport', 'Books & Study', 'Hostel', 'Fun', 'Subscriptions', 'Allowance', 'Salary', 'Other'];
@@ -36,6 +37,15 @@ export const MoneyPage: React.FC = () => {
   const [tAmt, setTAmt] = useState('');
   const [tDate, setTDate] = useState(todayIso());
   const [tCat, setTCat] = useState('Food');
+  const [customCat, setCustomCat] = useState('');
+  const customCategories = Array.from(
+    new Set(
+      data.transactions
+        .map((t) => t.category_name)
+        .filter((c): c is string => Boolean(c) && !CATEGORIES.includes(c))
+    )
+  );
+  const allCategories = [...customCategories, ...CATEGORIES.filter((c) => c !== 'Other'), 'Other'];
   const [tMode, setTMode] = useState<PaymentMode>('upi');
   const [tDesc, setTDesc] = useState('');
 
@@ -181,20 +191,25 @@ export const MoneyPage: React.FC = () => {
               e.preventDefault();
               const paise = parseRupeesToPaise(tAmt);
               if (!paise) return;
-              if (paise > 10000000) {
-                alert('Maximum amount allowed is ₹1,00,000 (1 lakh).');
+              if (paise > 100000000) {
+                alert('Maximum amount allowed is ₹10,00,000 (10 lakh).');
                 return;
               }
+              const finalCat = tCat === '__custom__' ? customCat.trim() || 'Other' : tCat;
               addTransaction({
                 type: tType,
                 amount_paise: paise,
                 txn_date: tDate,
-                category_name: tCat,
+                category_name: finalCat,
                 mode: tMode,
-                description: tDesc.trim() || tCat,
+                description: tDesc.trim() || finalCat,
               });
               setTAmt('');
               setTDesc('');
+              if (tCat === '__custom__') {
+                setTCat(finalCat);
+                setCustomCat('');
+              }
             }}
             className="card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-center"
           >
@@ -244,19 +259,29 @@ export const MoneyPage: React.FC = () => {
               type="number"
               step="0.01"
               min="0"
-              max="100000"
-              placeholder="Amount (max ₹1L)"
+              max="1000000"
+              placeholder="Amount (max ₹10L)"
               value={tAmt}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v === '' || Number(v) <= 100000) setTAmt(v);
+                if (v === '' || Number(v) <= 1000000) setTAmt(v);
               }}
               required
             />
             <DatePicker value={tDate} onChange={(v) => v && setTDate(v)} title="Transaction date" />
-            <select className="input" value={tCat} onChange={(e) => setTCat(e.target.value)}>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            <select className="input min-w-0 truncate" value={tCat} onChange={(e) => setTCat(e.target.value)}>
+              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="__custom__">+ Custom…</option>
             </select>
+            {tCat === '__custom__' && (
+              <input
+                className="input col-span-2 sm:col-span-2"
+                placeholder="Type custom category (e.g. Gym, Chai)..."
+                value={customCat}
+                onChange={(e) => setCustomCat(e.target.value)}
+                required
+              />
+            )}
             <select className="input" value={tMode} onChange={(e) => setTMode(e.target.value as PaymentMode)}>
               <option value="upi">UPI</option>
               <option value="cash">Cash</option>
@@ -275,7 +300,7 @@ export const MoneyPage: React.FC = () => {
                 <button
                   key={amt}
                   type="button"
-                  onClick={() => setTAmt(String(Math.min(100000, (Number(tAmt) || 0) + amt)))}
+                  onClick={() => setTAmt(String(Math.min(1000000, (Number(tAmt) || 0) + amt)))}
                   className="px-2.5 py-1 rounded-full text-[11px] font-mono font-medium tabular-nums transition-colors hover:opacity-85"
                   style={{
                     backgroundColor: 'var(--bg-app)',
@@ -312,7 +337,7 @@ export const MoneyPage: React.FC = () => {
             </select>
             <select className="input w-auto" value={filterCat} onChange={(e) => setFilterCat(e.target.value)}>
               <option value="all">All categories</option>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <select className="input w-auto" value={filterType} onChange={(e) => setFilterType(e.target.value as 'all' | TxnType)}>
               <option value="all">All types</option>
@@ -351,7 +376,7 @@ export const MoneyPage: React.FC = () => {
                       )}
                     </div>
                     <div className="text-xs text-slate-500">
-                      {t.txn_date} · {t.category_name} · {t.mode.toUpperCase()}
+                      {formatDisplayDate(t.txn_date)} · {t.category_name} · {t.mode.toUpperCase()}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -359,10 +384,11 @@ export const MoneyPage: React.FC = () => {
                       {t.type === 'income' ? '+' : '-'}{formatPaise(t.amount_paise, currency)}
                     </span>
                     <button
-                      onClick={() => {
-                        if (confirm(`Delete "${t.description || t.category_name}"? You can undo or restore it from Trash for 30 days.`)) {
-                          deleteTransaction(t.id);
-                        }
+                      onClick={async () => {
+                        const ok = await askConfirm(
+                          `Delete "${t.description || t.category_name}"? You can undo or restore it from Trash for 30 days.`
+                        );
+                        if (ok) deleteTransaction(t.id);
                       }}
                       className="text-slate-400 hover:text-rose-600"
                       title="Delete transaction"
@@ -384,8 +410,8 @@ export const MoneyPage: React.FC = () => {
               e.preventDefault();
               const paise = parseRupeesToPaise(bAmt);
               if (!paise) return;
-              if (paise > 10000000) {
-                alert('Maximum budget allowed is ₹1,00,000 (1 lakh).');
+              if (paise > 100000000) {
+                alert('Maximum budget allowed is ₹10,00,000 (10 lakh).');
                 return;
               }
               upsertBudget({ month, category_name: bCat === 'ALL' ? null : bCat, limit_paise: paise });
@@ -395,9 +421,22 @@ export const MoneyPage: React.FC = () => {
           >
             <select className="input w-auto" value={bCat} onChange={(e) => setBCat(e.target.value)}>
               <option value="ALL">Overall monthly budget</option>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <input className="input w-40" type="number" step="0.01" placeholder="Limit (₹)" value={bAmt} onChange={(e) => setBAmt(e.target.value)} required />
+            <input
+              className="input w-40"
+              type="number"
+              step="0.01"
+              min="0"
+              max="1000000"
+              placeholder="Limit (₹)"
+              value={bAmt}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '' || Number(v) <= 1000000) setBAmt(v);
+              }}
+              required
+            />
             <button type="submit" className="btn-primary">Save Budget</button>
           </form>
 
@@ -407,8 +446,8 @@ export const MoneyPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="font-semibold">{budget.category_name ?? 'Overall Monthly'}</div>
                   <button
-                    onClick={() => {
-                      if (confirm(`Delete ${budget.category_name ?? 'Overall Monthly'} budget?`)) {
+                    onClick={async () => {
+                      if (await askConfirm(`Delete ${budget.category_name ?? 'Overall Monthly'} budget?`)) {
                         deleteBudget(budget.id);
                       }
                     }}
@@ -463,7 +502,20 @@ export const MoneyPage: React.FC = () => {
               <option value="borrowed">I borrowed</option>
             </select>
             <input className="input" placeholder="Person name" value={lPerson} onChange={(e) => setLPerson(e.target.value)} required />
-            <input className="input" type="number" step="0.01" placeholder="Amount (₹)" value={lAmt} onChange={(e) => setLAmt(e.target.value)} required />
+            <input
+              className="input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="1000000"
+              placeholder="Amount (₹)"
+              value={lAmt}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '' || Number(v) <= 1000000) setLAmt(v);
+              }}
+              required
+            />
             <DatePicker value={lDue} onChange={setLDue} placeholder="Due date" title="Due date" />
             <input className="input" placeholder="Note" value={lNote} onChange={(e) => setLNote(e.target.value)} />
             <button type="submit" className="btn-primary"><HandCoins className="w-4 h-4" /> Save</button>
@@ -489,8 +541,8 @@ export const MoneyPage: React.FC = () => {
                       </div>
                     </div>
                     <button
-                      onClick={() => {
-                        if (confirm(`Delete loan with "${loan.person_name}"? You can undo or restore it from Trash for 30 days.`)) {
+                      onClick={async () => {
+                        if (await askConfirm(`Delete loan with "${loan.person_name}"? You can undo or restore it from Trash for 30 days.`)) {
                           deleteLoan(loan.id);
                         }
                       }}
@@ -507,8 +559,15 @@ export const MoneyPage: React.FC = () => {
                         type="number"
                         step="0.01"
                         placeholder="Repayment (₹)"
+                        min="0"
+                        max="1000000"
                         value={repAmtMap[loan.id] ?? ''}
-                        onChange={(e) => setRepAmtMap((m) => ({ ...m, [loan.id]: e.target.value }))}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === '' || Number(v) <= 1000000) {
+                            setRepAmtMap((m) => ({ ...m, [loan.id]: v }));
+                          }
+                        }}
                       />
                       <button
                         onClick={() => {
@@ -554,9 +613,22 @@ export const MoneyPage: React.FC = () => {
             className="card p-4 grid grid-cols-2 sm:grid-cols-5 gap-2.5"
           >
             <input className="input" placeholder="Description" value={rDesc} onChange={(e) => setRDesc(e.target.value)} required />
-            <input className="input" type="number" step="0.01" placeholder="Amount (₹)" value={rAmt} onChange={(e) => setRAmt(e.target.value)} required />
+            <input
+              className="input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="1000000"
+              placeholder="Amount (₹)"
+              value={rAmt}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '' || Number(v) <= 1000000) setRAmt(v);
+              }}
+              required
+            />
             <select className="input" value={rCat} onChange={(e) => setRCat(e.target.value)}>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {allCategories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <select className="input" value={rCadence} onChange={(e) => setRCadence(e.target.value as RecurringCadence)}>
               <option value="weekly">Weekly</option>
@@ -580,8 +652,8 @@ export const MoneyPage: React.FC = () => {
                     <Play className="w-3.5 h-3.5" /> Log now
                   </button>
                   <button
-                    onClick={() => {
-                      if (confirm(`Delete recurring rule "${r.description}"?`)) {
+                    onClick={async () => {
+                      if (await askConfirm(`Delete recurring rule "${r.description}"?`)) {
                         deleteRecurringRule(r.id);
                       }
                     }}
