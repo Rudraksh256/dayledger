@@ -7,10 +7,10 @@ import {
 } from '../lib/xp';
 
 describe('XP & Levels engine', () => {
-  it('computes Level 4 Let Him Cook progress exactly for 950 XP', () => {
+  it('computes Level 4 Let Them Cook progress exactly for 950 XP', () => {
     const p = computeLevelProgress(950, DEFAULT_XP_LEVELS);
     expect(p.level).toBe(4);
-    expect(p.title).toBe('Let Him Cook');
+    expect(p.title).toBe('Let Them Cook');
     expect(p.currentInLevel).toBe(250);
     expect(p.neededInLevel).toBe(500);
     expect(p.xpToNext).toBe(250);

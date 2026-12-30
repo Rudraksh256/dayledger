@@ -329,7 +329,8 @@ export const NotesPage: React.FC = () => {
                   }
                   className="p-1.5 rounded-lg hover:opacity-80"
                   style={{ color: 'var(--text-muted)' }}
-                  title="Duplicate page"
+                  data-tip="Duplicate page"
+                  aria-label="Duplicate page"
                 >
                   <Copy className="w-4 h-4" />
                 </button>
@@ -338,7 +339,8 @@ export const NotesPage: React.FC = () => {
                   onClick={exportMarkdown}
                   className="p-1.5 rounded-lg hover:opacity-80"
                   style={{ color: 'var(--text-muted)' }}
-                  title="Export Markdown (.md)"
+                  data-tip="Export Markdown (.md)"
+                  aria-label="Export Markdown (.md)"
                 >
                   <Download className="w-4 h-4" />
                 </button>
@@ -351,7 +353,8 @@ export const NotesPage: React.FC = () => {
                   }}
                   className="p-1.5 rounded-lg hover:text-rose-500"
                   style={{ color: 'var(--text-muted)' }}
-                  title="Delete page"
+                  data-tip="Delete page"
+                  aria-label="Delete page"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

@@ -27,12 +27,14 @@ export function startOfWeek(iso: string, weekStart: 0 | 1 = 1): string {
   return addDays(iso, -diff);
 }
 
+export function formatDisplayDate(iso: string): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [y, m, d] = iso.split('-');
+  return `${d}-${m}-${y.slice(-2)}`;
+}
+
 export function formatShortDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-  });
+  return formatDisplayDate(iso);
 }
 
 export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

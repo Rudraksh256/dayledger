@@ -301,11 +301,12 @@ export const ReportsPage: React.FC = () => {
             <button
               key={id}
               onClick={() => setSection(id)}
-              className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium transition shrink-0 ${
-                section === id
-                  ? 'bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300'
-                  : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className="px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-medium transition-colors shrink-0"
+              style={{
+                backgroundColor: section === id ? 'var(--pill-active-bg)' : 'var(--pill-bg)',
+                color: section === id ? 'var(--pill-active-text)' : 'var(--pill-text)',
+                border: `1px solid ${section === id ? 'var(--pill-active-bg)' : 'var(--pill-border)'}`,
+              }}
             >
               {label}
             </button>
@@ -313,7 +314,8 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Row */}
+      {/* KPI Row (shown only on Overview, Spending & Split tabs — hidden on Habits/Attendance) */}
+      {(section === 'all' || section === 'spending' || section === 'split') && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="card p-5 space-y-1.5">
           <div className="flex items-center justify-between text-xs uppercase text-slate-500 font-medium">
@@ -377,24 +379,124 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Smart Insights Banner */}
-      {insights.length > 0 && show('all') && (
-        <div className="rounded-2xl bg-gradient-to-r from-brand-500/10 via-violet-500/10 to-emerald-500/10 border border-brand-500/20 p-4 space-y-1.5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" /> Key Insights
-          </div>
-          <ul className="text-sm text-slate-700 dark:text-slate-200 space-y-1 list-disc list-inside">
-            {insights.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
-        </div>
       )}
+
+      {/* Doing Well vs Needs Improvement (data-driven across all sections) */}
+      {show('all') && (() => {
+        const doingWell: string[] = [];
+        const needsImprovement: string[] = [];
+
+        if (habitReport.length > 0) {
+          const sortedHabits = [...habitReport].sort((a, b) => b.pct - a.pct);
+          const bestH = sortedHabits[0];
+          const worstH = sortedHabits[sortedHabits.length - 1];
+          if (bestH.pct >= 50) {
+            doingWell.push(`Habits: "${bestH.habit.name}" is your strongest at ${bestH.pct}%.`);
+          }
+          if (worstH.pct < 50 && worstH.habit.id !== bestH.habit.id) {
+            needsImprovement.push(`Habits: "${worstH.habit.name}" is at ${worstH.pct}% — try smaller daily check-ins.`);
+          } else if (bestH.pct < 50) {
+            needsImprovement.push(`Habits: Average completion is low (${bestH.pct}% best). Start with 1 core habit daily.`);
+          }
+        }
+
+        if (attendanceReport.length > 0) {
+          const onTrack = attendanceReport.filter((r) => r.stats.isMeetingTarget);
+          const behind = attendanceReport.filter((r) => !r.stats.isMeetingTarget);
+          if (onTrack.length > 0) {
+            doingWell.push(`Attendance: ${onTrack.length}/${attendanceReport.length} subject${onTrack.length > 1 ? 's' : ''} meeting target.`);
+          }
+          if (behind.length > 0) {
+            needsImprovement.push(`Attendance: ${behind.map((b) => `${b.subject.name} (${b.pct}%)`).join(', ')} below target.`);
+          }
+        }
+
+        if (totalIncome > 0 && netSaved >= 0) {
+          doingWell.push(`Money: Positive net savings of ${formatPaise(netSaved, currency)} in this period.`);
+        } else if (totalExpense > 0 && netSaved < 0) {
+          needsImprovement.push(`Money: Spending exceeds income by ${formatPaise(Math.abs(netSaved), currency)}.`);
+        }
+        if (catData.length > 0) {
+          needsImprovement.push(`Money: Top spend category is ${catData[0].name} (${catData[0].pct}% · ${formatPaise(catData[0].paise, currency)}).`);
+        }
+
+        if (doingWell.length === 0 && needsImprovement.length === 0) return null;
+
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              className="rounded-xl p-4 space-y-2"
+              style={{
+                backgroundColor: 'var(--status-success-bg)',
+                border: '1px solid var(--status-success-border)',
+              }}
+            >
+              <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5" style={{ color: 'var(--status-success-text)' }}>
+                <Sparkles className="w-3.5 h-3.5" /> Doing Well
+              </div>
+              {doingWell.length === 0 ? (
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Log more habits, classes, or income to see strengths.</p>
+              ) : (
+                <ul className="text-xs space-y-1.5 list-disc list-inside" style={{ color: 'var(--text-primary)' }}>
+                  {doingWell.map((line, i) => <li key={i}>{line}</li>)}
+                </ul>
+              )}
+            </div>
+            <div
+              className="rounded-xl p-4 space-y-2"
+              style={{
+                backgroundColor: 'var(--status-warn-bg)',
+                border: '1px solid var(--status-warn-border)',
+              }}
+            >
+              <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5" style={{ color: 'var(--status-warn-text)' }}>
+                <AlertTriangle className="w-3.5 h-3.5" /> Needs Improvement
+              </div>
+              {needsImprovement.length === 0 ? (
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Everything looks on track for this period.</p>
+              ) : (
+                <ul className="text-xs space-y-1.5 list-disc list-inside" style={{ color: 'var(--text-primary)' }}>
+                  {needsImprovement.map((line, i) => <li key={i}>{line}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SPENDING SECTION */}
       {show('spending') && (
         <div className="space-y-6">
+          {(() => {
+            const overallBudget = data.budgets.find((b) => !b.category_name)?.limit_paise ?? 0;
+            const underBudget = overallBudget > 0 && totalExpense <= overallBudget;
+            const overBudget = overallBudget > 0 && totalExpense > overallBudget;
+            const pctUsed = overallBudget > 0 ? Math.round((totalExpense / overallBudget) * 100) : 0;
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-success-bg)', border: '1px solid var(--status-success-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-success-text)' }}>Doing well:</span>
+                  <span>
+                    {underBudget
+                      ? `Within budget — ${pctUsed}% used (${formatPaise(overallBudget - totalExpense, currency)} remaining).`
+                      : netSaved >= 0 && totalIncome > 0
+                      ? `Positive net savings of ${formatPaise(netSaved, currency)} in this period.`
+                      : 'Set a monthly budget in Money to track your target.'}
+                  </span>
+                </div>
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-warn-text)' }}>Needs focus:</span>
+                  <span>
+                    {overBudget
+                      ? `Over budget by ${formatPaise(totalExpense - overallBudget, currency)} (${pctUsed}% used).`
+                      : catData.length > 0
+                      ? `Highest spend: ${catData[0].name} at ${formatPaise(catData[0].paise, currency)} (${catData[0].pct}%).`
+                      : 'No spending logged in this period yet.'}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="card p-5 space-y-3">
               <h2 className="font-semibold text-sm">Income vs Spending Trend</h2>
@@ -539,37 +641,176 @@ export const ReportsPage: React.FC = () => {
 
       {/* HABITS SECTION */}
       {show('habits') && (
-        <div className="card p-5 space-y-4">
-          <h2 className="font-semibold text-sm">Habit Completion Report ({periodDays} days)</h2>
-          {habitReport.length === 0 ? (
-            <p className="text-sm text-slate-500">No active habits yet.</p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {habitReport.map(({ habit, done, skipped, pct }) => (
-                <div key={habit.id} className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold flex items-center gap-2 truncate">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: habit.color }} />
-                      <span className="truncate">{habit.name}</span>
-                    </span>
-                    <span className="text-xs font-bold">{pct}%</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                    <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: habit.color }} />
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {done} done · {skipped} skipped
-                  </div>
+        <div className="space-y-4">
+          {habitReport.length > 0 && (() => {
+            const sortedHabits = [...habitReport].sort((a, b) => b.pct - a.pct);
+            const bestH = sortedHabits[0];
+            const worstH = sortedHabits[sortedHabits.length - 1];
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-success-bg)', border: '1px solid var(--status-success-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-success-text)' }}>Doing well:</span>
+                  <span>{bestH.pct >= 50 ? `"${bestH.habit.name}" is your strongest habit at ${bestH.pct}%.` : 'Keep building daily check-ins to unlock a strong streak.'}</span>
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-warn-text)' }}>Needs focus:</span>
+                  <span>{worstH.pct < 50 ? `"${worstH.habit.name}" is at ${worstH.pct}% — try lowering friction for daily check-ins.` : 'Every habit is at 50% or higher! Keep it steady.'}</span>
+                </div>
+              </div>
+            );
+          })()}
+          {habitReport.length > 0 && (() => {
+            const totalDone = habitReport.reduce((s, r) => s + r.done, 0);
+            const totalSkipped = habitReport.reduce((s, r) => s + r.skipped, 0);
+            const avgPct = Math.round(habitReport.reduce((s, r) => s + r.pct, 0) / habitReport.length);
+            const best = [...habitReport].sort((a, b) => b.pct - a.pct)[0];
+            return (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="card p-4">
+                  <div className="meta-label !text-[10px]">Avg Completion</div>
+                  <div className="text-2xl font-semibold tabular-nums mt-1">{avgPct}%</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>across {habitReport.length} habits</div>
+                </div>
+                <div className="card p-4">
+                  <div className="meta-label !text-[10px]">Total Check-ins</div>
+                  <div className="text-2xl font-semibold tabular-nums mt-1" style={{ color: 'var(--status-ok)' }}>{totalDone}</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>completed in {periodDays}d</div>
+                </div>
+                <div className="card p-4">
+                  <div className="meta-label !text-[10px]">Skipped Days</div>
+                  <div className="text-2xl font-semibold tabular-nums mt-1" style={{ color: 'var(--status-warn-text)' }}>{totalSkipped}</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>rest / travel days</div>
+                </div>
+                <div className="card p-4">
+                  <div className="meta-label !text-[10px]">Best Habit</div>
+                  <div className="text-sm font-semibold truncate mt-1.5">{best.habit.name}</div>
+                  <div className="text-[11px] font-mono tabular-nums mt-0.5" style={{ color: 'var(--status-ok)' }}>{best.pct}% consistent</div>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="card p-5 space-y-4">
+            <h2 className="font-semibold text-sm">Habit Completion Report ({periodDays} days)</h2>
+            {habitReport.length === 0 ? (
+              <p className="text-sm text-slate-500">No active habits yet.</p>
+            ) : (
+              <>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={habitReport.map(({ habit, pct, done, skipped }) => ({
+                        name: habit.name.length > 16 ? `${habit.name.slice(0, 15)}...` : habit.name,
+                        fullName: habit.name,
+                        pct,
+                        done,
+                        skipped,
+                      }))}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.18} />
+                      <XAxis dataKey="name" fontSize={11} />
+                      <YAxis domain={[0, 100]} fontSize={11} />
+                      <Tooltip
+                        cursor={{ fill: 'var(--accent-soft)' }}
+                        contentStyle={tooltipStyle}
+                        labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName ?? _label}
+                        formatter={(value: number) => [`${value}%`, 'Completion']}
+                      />
+                      <Bar dataKey="pct" name="Completion %" fill="#10b981" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {habitReport.map(({ habit, done, skipped, pct }) => {
+                  const unlogged = Math.max(0, periodDays - done - skipped);
+                  return (
+                    <div key={habit.id} className="rounded-xl p-3.5 space-y-2" style={{ backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold flex items-center gap-2 truncate">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: habit.color }} />
+                          <span className="truncate">{habit.name}</span>
+                        </span>
+                        <span className="text-xs font-mono font-bold tabular-nums">{pct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--accent-soft)' }}>
+                        <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: habit.color }} />
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        {done} done · {skipped} skipped · {unlogged} unlogged
+                      </div>
+                    </div>
+                  );
+                })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
 
       {/* ATTENDANCE SECTION */}
       {show('attendance') && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          {attendanceReport.length > 0 && (() => {
+            const onTrack = attendanceReport.filter((r) => r.stats.isMeetingTarget);
+            const behind = attendanceReport.filter((r) => !r.stats.isMeetingTarget);
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-success-bg)', border: '1px solid var(--status-success-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-success-text)' }}>Doing well:</span>
+                  <span>{onTrack.length > 0 ? `${onTrack.length}/${attendanceReport.length} subject${onTrack.length > 1 ? 's are' : ' is'} meeting target attendance.` : 'No subjects are meeting their target yet.'}</span>
+                </div>
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-warn-text)' }}>Needs focus:</span>
+                  <span>{behind.length > 0 ? `${behind.map((b) => `${b.subject.name} (${b.pct}%)`).join(', ')} below target.` : 'All tracked subjects are safely above target.'}</span>
+                </div>
+              </div>
+            );
+          })()}
+          {attendanceReport.length > 0 && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="card p-4">
+                <div className="meta-label !text-[10px]">Overall Attendance</div>
+                <div className="text-2xl font-semibold tabular-nums mt-1">
+                  {overallStats.percentage === null ? '—' : `${overallStats.percentage}%`}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  across {attendanceReport.length} subjects
+                </div>
+              </div>
+              <div className="card p-4">
+                <div className="meta-label !text-[10px]">Classes Attended</div>
+                <div className="text-2xl font-semibold tabular-nums mt-1" style={{ color: 'var(--status-ok)' }}>
+                  {overallStats.attended}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  out of {overallStats.total} total
+                </div>
+              </div>
+              <div className="card p-4">
+                <div className="meta-label !text-[10px]">Classes Missed</div>
+                <div className="text-2xl font-semibold tabular-nums mt-1" style={{ color: 'var(--status-err)' }}>
+                  {Math.max(0, overallStats.total - overallStats.attended)}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  recorded absences
+                </div>
+              </div>
+              <div className="card p-4">
+                <div className="meta-label !text-[10px]">Below Target</div>
+                <div
+                  className="text-2xl font-semibold tabular-nums mt-1"
+                  style={{ color: lowAttCount > 0 ? 'var(--status-err)' : 'var(--status-ok)' }}
+                >
+                  {lowAttCount}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {lowAttCount > 0 ? 'need attention' : 'all on track'}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="card p-5 space-y-3">
             <h2 className="font-semibold text-sm">Attendance vs Target (%)</h2>
             {attendanceReport.length === 0 ? (
@@ -648,11 +889,42 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* SPLIT & LOANS SECTION */}
       {show('split') && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          {(() => {
+            const unsettledGroups = groupBalances.filter((g) => g.balance !== 0);
+            const settledGroups = groupBalances.filter((g) => g.balance === 0);
+            const netLoan = totalLentRemaining - totalBorrowedRemaining;
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-success-bg)', border: '1px solid var(--status-success-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-success-text)' }}>Doing well:</span>
+                  <span>
+                    {settledGroups.length > 0
+                      ? `${settledGroups.length}/${groupBalances.length} group${settledGroups.length > 1 ? 's are' : ' is'} completely settled.`
+                      : netLoan >= 0
+                      ? 'No outstanding personal debt to repay.'
+                      : 'Tracking all shared bills cleanly inside Split.'}
+                  </span>
+                </div>
+                <div className="rounded-xl p-3.5 text-xs" style={{ backgroundColor: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)' }}>
+                  <span className="font-semibold uppercase tracking-wide mr-1.5" style={{ color: 'var(--status-warn-text)' }}>Needs focus:</span>
+                  <span>
+                    {unsettledGroups.length > 0
+                      ? `${unsettledGroups.length} group${unsettledGroups.length > 1 ? 's have' : ' has'} pending balances to settle.`
+                      : totalBorrowedRemaining > 0
+                      ? `Pending borrowed amount: ${formatPaise(totalBorrowedRemaining, currency)} to repay.`
+                      : 'All group balances and personal loans are clear.'}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="card p-5 space-y-3">
             <h2 className="font-semibold text-sm flex items-center gap-2">
               <Users className="w-4 h-4 text-brand-500" /> Group Balances Summary
@@ -692,6 +964,7 @@ export const ReportsPage: React.FC = () => {
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
     </div>

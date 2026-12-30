@@ -23,8 +23,8 @@ function toIso(y: number, m: number, d: number): string {
 
 function formatDisplay(iso: string): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${String(d).padStart(2, '0')} ${MONTH_NAMES[m - 1].slice(0, 3)} ${y}`;
+  const [y, m, d] = iso.split('-');
+  return `${d}-${m}-${y.slice(-2)}`;
 }
 
 export const DatePicker: React.FC<DatePickerProps> = ({
@@ -109,7 +109,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={title}
-        className="input flex items-center justify-between gap-2 text-left font-mono text-xs tabular-nums min-w-[138px]"
+        className="input w-full min-w-0 flex items-center justify-between gap-2 text-left font-mono text-xs tabular-nums"
       >
         <span className="truncate" style={{ color: value ? 'var(--text-primary)' : 'var(--text-muted)' }}>
           {value ? formatDisplay(value) : placeholder}

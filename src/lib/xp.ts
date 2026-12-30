@@ -17,7 +17,7 @@ export const DEFAULT_XP_LEVELS: XpLevel[] = [
   { level: 1, title: 'NPC', min_xp: 0, badge_color: '#d4d8e8' },
   { level: 2, title: 'Lowkey Starter', min_xp: 100, badge_color: '#6bc5f8' },
   { level: 3, title: 'Vibe Check', min_xp: 300, badge_color: '#9be564' },
-  { level: 4, title: 'Let Him Cook', min_xp: 700, badge_color: '#ff844b' },
+  { level: 4, title: 'Let Them Cook', min_xp: 700, badge_color: '#ff844b' },
   { level: 5, title: 'Locked In', min_xp: 1200, badge_color: '#7aa2ff' },
   { level: 6, title: 'No Cap Pro', min_xp: 2000, badge_color: '#b98eff' },
   { level: 7, title: 'Rizzler', min_xp: 3000, badge_color: '#ff7b89' },
@@ -31,7 +31,7 @@ export const DEFAULT_XP_LEVELS: XpLevel[] = [
 export const LEVEL_UP_MESSAGES: Record<number, string> = {
   2: 'Lowkey Starter unlocked. You actually showed up today.',
   3: 'Vibe Check passed. Momentum is building.',
-  4: 'Let Him Cook. Consistency is starting to hit different.',
+  4: 'Let Them Cook. Consistency is starting to hit different.',
   5: 'Locked In. Zero excuses, pure focus.',
   6: 'No Cap Pro. You are built for this grind.',
   7: 'Rizzler status achieved. Your routine has aura.',

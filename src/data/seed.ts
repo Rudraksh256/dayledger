@@ -4,6 +4,69 @@ import type { AppData } from '../types/models';
 
 export const LOCAL_USER_ID = 'local-user';
 
+export function createEmptyUserData(displayName = 'Student'): AppData {
+  const today = todayIso();
+  return {
+    settings: {
+      theme: 'dark',
+      currency: 'INR',
+      week_start: 1,
+      pin_hash: null,
+      pin_salt: null,
+      notify_classes: true,
+      notify_habits: true,
+      notify_budgets: true,
+      notify_dues: true,
+      reminder_habit_time: '21:00',
+      display_name: displayName,
+    },
+    habits: [],
+    habitLogs: [],
+    subjects: [],
+    timetable: [],
+    attendanceLogs: [],
+    transactions: [],
+    budgets: [],
+    recurringRules: [],
+    loans: [],
+    groups: [],
+    trash: [],
+    allowedEmails: [],
+    xpConfig: DEFAULT_XP_CONFIG,
+    xpLevels: DEFAULT_XP_LEVELS,
+    xpEvents: [],
+    leaderboardOptIn: false,
+    squadProfiles: [],
+    notes: [],
+    todos: [],
+    challenges: [
+      {
+        id: 'ch-jan-30',
+        title: 'Default Challenge (Starter)',
+        start_date: today,
+        end_date: addDays(today, 29),
+        rules: [
+          { id: 'cr-1', label: 'No Porn' },
+          { id: 'cr-2', label: '3L+ Water Daily' },
+          { id: 'cr-3', label: '8 Hours Sleep' },
+          { id: 'cr-4', label: 'Hit Protein Goal' },
+          { id: 'cr-5', label: 'Read 10 Pages' },
+          { id: 'cr-6', label: 'Cold Shower' },
+          { id: 'cr-7', label: '10K Steps' },
+          { id: 'cr-8', label: 'No distractions' },
+          { id: 'cr-9', label: 'Gym 4x a week' },
+          { id: 'cr-10', label: 'No Alcohol' },
+          { id: 'cr-11', label: '30 mins outside' },
+          { id: 'cr-12', label: 'Track 2 daily wins' },
+          { id: 'cr-13', label: 'Be Grateful daily' },
+        ],
+        logs: {},
+        created_at: today,
+      },
+    ],
+  };
+}
+
 export function createSeedData(displayName = 'Aarav'): AppData {
   const today = todayIso();
   const wd = new Date().getDay();
@@ -78,13 +141,13 @@ export function createSeedData(displayName = 'Aarav'): AppData {
     [28, 'Food', 22000, 'upi', 'Canteen thali'],
   ];
 
-  // Deterministic challenge logs for the past 20 days so All Days Grid looks filled for testing
+  // Deterministic challenge logs for the previous 30 days so All Days Grid looks filled for testing
   const challengeRuleIds = [
     'cr-1', 'cr-2', 'cr-3', 'cr-4', 'cr-5', 'cr-6', 'cr-7',
     'cr-8', 'cr-9', 'cr-10', 'cr-11', 'cr-12', 'cr-13',
   ];
   const challengeLogs: Record<string, Record<string, 'done' | 'missed'>> = {};
-  for (let i = 1; i <= 20; i++) {
+  for (let i = 1; i <= 30; i++) {
     const d = addDays(today, -i);
     const dayMap: Record<string, 'done' | 'missed'> = {};
     challengeRuleIds.forEach((rid, rIdx) => {
@@ -404,8 +467,8 @@ export function createSeedData(displayName = 'Aarav'): AppData {
       {
         id: 'ch-jan-30',
         title: 'Default Challenge (Starter)',
-        start_date: addDays(today, -20),
-        end_date: addDays(today, 9),
+        start_date: addDays(today, -30),
+        end_date: today,
         rules: [
           { id: 'cr-1', label: 'No Porn' },
           { id: 'cr-2', label: '3L+ Water Daily' },
@@ -422,7 +485,7 @@ export function createSeedData(displayName = 'Aarav'): AppData {
           { id: 'cr-13', label: 'Be Grateful daily' },
         ],
         logs: challengeLogs,
-        created_at: addDays(today, -20),
+        created_at: addDays(today, -30),
       },
     ],
   };

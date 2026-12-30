@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Undo2, AlertTriangle, CheckCircle2, Calculator, Pencil, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { computeAttendanceStats, projectSemesterEnd } from '../../lib/attendance';
-import { todayIso, WEEKDAY_LABELS } from '../../lib/dates';
+import { todayIso } from '../../lib/dates';
 import type { AttendanceStatus, Subject } from '../../types/models';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { WeeklyTimetable } from './WeeklyTimetable';
 
 export const AttendancePage: React.FC = () => {
   const { data, addSubject, updateSubject, deleteSubject, addTimetableSlot, deleteTimetableSlot, markAttendance, removeAttendanceLog } = useStore();
@@ -17,17 +18,11 @@ export const AttendancePage: React.FC = () => {
   const [initAtt, setInitAtt] = useState(0);
   const [initTot, setInitTot] = useState(0);
 
-  // Timetable slot form
-  const [ttSubject, setTtSubject] = useState('');
-  const [ttDay, setTtDay] = useState(new Date().getDay());
-  const [ttStart, setTtStart] = useState('09:00');
-  const [ttEnd, setTtEnd] = useState('10:00');
-  const [ttRoom, setTtRoom] = useState('');
-
-  // Quick standalone Attendance Target Calculator
-  const [quickTotal, setQuickTotal] = useState(40);
-  const [quickAttended, setQuickAttended] = useState(26);
-  const [quickTarget, setQuickTarget] = useState(75);
+  // Quick standalone Attendance Target Calculator (string states avoid sticky "0")
+  const [quickSubId, setQuickSubId] = useState('');
+  const [quickAttended, setQuickAttended] = useState('');
+  const [quickTotal, setQuickTotal] = useState('');
+  const [quickTarget, setQuickTarget] = useState('75');
 
   // What-if / projection state
   const [calcSubId, setCalcSubId] = useState('');
@@ -80,6 +75,16 @@ export const AttendancePage: React.FC = () => {
   const overallTot = statsBySubject.reduce((a, b) => a + b.stats.total, 0);
   const overall = computeAttendanceStats(overallAtt, overallTot, 75);
 
+  // Keep Quick Attendance Target Calculator synced when a linked subject's attendance changes
+  useEffect(() => {
+    if (!quickSubId) return;
+    const picked = statsBySubject.find((x) => x.subject.id === quickSubId);
+    if (!picked) return;
+    setQuickAttended(String(picked.stats.attended));
+    setQuickTotal(String(picked.stats.total));
+    setQuickTarget(String(picked.subject.target_pct));
+  }, [quickSubId, data.attendanceLogs, data.subjects]);
+
   const handleAddSubject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subName.trim()) return;
@@ -104,9 +109,13 @@ export const AttendancePage: React.FC = () => {
   };
 
   const activeCalc = statsBySubject.find((x) => x.subject.id === (calcSubId || subjects[0]?.id));
-  const quickInvalid = quickAttended > quickTotal;
-  const quickStats = !quickInvalid
-    ? computeAttendanceStats(quickAttended, quickTotal, quickTarget)
+  const parsedAttended = quickAttended === '' ? null : Math.max(0, Math.floor(Number(quickAttended)));
+  const parsedTotal = quickTotal === '' ? null : Math.max(0, Math.floor(Number(quickTotal)));
+  const parsedTarget = quickTarget === '' ? 75 : Math.min(100, Math.max(1, Math.floor(Number(quickTarget))));
+  const hasQuickInput = parsedAttended !== null && parsedTotal !== null;
+  const quickInvalid = hasQuickInput && parsedAttended > parsedTotal;
+  const quickStats = hasQuickInput && !quickInvalid
+    ? computeAttendanceStats(parsedAttended, parsedTotal, parsedTarget)
     : null;
   const quickAfter =
     quickStats && !quickStats.impossible100 && quickStats.total > 0
@@ -278,16 +287,18 @@ export const AttendancePage: React.FC = () => {
           {subjects.length > 0 && (
             <select
               className="input w-auto py-1.5 text-xs"
-              defaultValue=""
+              value={quickSubId}
               onChange={(e) => {
-                const picked = statsBySubject.find((x) => x.subject.id === e.target.value);
+                const id = e.target.value;
+                setQuickSubId(id);
+                const picked = statsBySubject.find((x) => x.subject.id === id);
                 if (!picked) return;
-                setQuickTotal(picked.stats.total);
-                setQuickAttended(picked.stats.attended);
-                setQuickTarget(picked.subject.target_pct);
+                setQuickAttended(String(picked.stats.attended));
+                setQuickTotal(String(picked.stats.total));
+                setQuickTarget(String(picked.subject.target_pct));
               }}
             >
-              <option value="" disabled>Fill from subject...</option>
+              <option value="">Fill from subject...</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -297,42 +308,69 @@ export const AttendancePage: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <label className="text-xs text-slate-500 space-y-1">
-            <span>Total classes till today</span>
+            <span>Classes Attended</span>
             <input
-              type="number"
-              min={0}
-              className="input"
-              value={quickTotal}
-              onChange={(e) => setQuickTotal(Math.max(0, Number(e.target.value)))}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="e.g. 23"
+              className="input tabular-nums"
+              value={quickAttended}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setQuickSubId('');
+                setQuickAttended(digits);
+              }}
             />
           </label>
           <label className="text-xs text-slate-500 space-y-1">
-            <span>Classes attended so far</span>
+            <span>Total Classes</span>
             <input
-              type="number"
-              min={0}
-              className="input"
-              value={quickAttended}
-              onChange={(e) => setQuickAttended(Math.max(0, Number(e.target.value)))}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="e.g. 70"
+              className="input tabular-nums"
+              value={quickTotal}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setQuickSubId('');
+                setQuickTotal(digits);
+              }}
             />
           </label>
           <label className="text-xs text-slate-500 space-y-1">
             <span>Target percentage (%)</span>
             <input
-              type="number"
-              min={1}
-              max={100}
-              className="input"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="75"
+              className="input tabular-nums"
               value={quickTarget}
-              onChange={(e) => setQuickTarget(Math.min(100, Math.max(1, Number(e.target.value))))}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                if (digits === '') {
+                  setQuickTarget('');
+                } else {
+                  setQuickTarget(String(Math.min(100, Math.max(1, Number(digits)))));
+                }
+              }}
             />
           </label>
         </div>
 
-        {quickInvalid ? (
+        {!hasQuickInput ? (
+          <div
+            className="rounded-xl p-3.5 text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}
+          >
+            Enter <strong>Classes Attended</strong> and <strong>Total Classes</strong> (for example, 23 out of 70 classes) to calculate your exact attendance status.
+          </div>
+        ) : quickInvalid ? (
           <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3.5 text-sm text-amber-800 dark:text-amber-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            Classes attended cannot be greater than total classes till today.
+            Classes attended cannot be greater than total classes.
           </div>
         ) : (
           quickStats && (
@@ -345,10 +383,10 @@ export const AttendancePage: React.FC = () => {
             >
               <div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">Current attendance</div>
-                <div className="text-2xl font-bold mt-0.5">
+                <div className="text-2xl font-bold mt-0.5 tabular-nums">
                   {quickStats.percentage === null ? '—' : `${quickStats.percentage}%`}
-                  <span className="text-xs font-normal text-slate-500 ml-2">
-                    ({quickStats.attended} / {quickStats.total})
+                  <span className="text-xs font-normal text-slate-500 ml-2 tabular-nums">
+                    ({quickStats.attended} out of {quickStats.total} classes)
                   </span>
                 </div>
               </div>
@@ -415,66 +453,13 @@ export const AttendancePage: React.FC = () => {
         </section>
       )}
 
-      {/* Weekly Timetable */}
-      <section className="card p-5 space-y-4">
-        <h2 className="font-semibold">Weekly Timetable</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const sid = ttSubject || subjects[0]?.id;
-            if (!sid) return;
-            addTimetableSlot({ subject_id: sid, weekday: ttDay, start_time: ttStart, end_time: ttEnd, room: ttRoom || undefined });
-            setTtRoom('');
-          }}
-          className="grid grid-cols-2 sm:grid-cols-6 gap-2"
-        >
-          <select className="input" value={ttSubject || subjects[0]?.id || ''} onChange={(e) => setTtSubject(e.target.value)}>
-            {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select className="input" value={ttDay} onChange={(e) => setTtDay(Number(e.target.value))}>
-            {WEEKDAY_LABELS.map((lbl, i) => <option key={lbl} value={i}>{lbl}</option>)}
-          </select>
-          <input type="time" className="input" value={ttStart} onChange={(e) => setTtStart(e.target.value)} />
-          <input type="time" className="input" value={ttEnd} onChange={(e) => setTtEnd(e.target.value)} />
-          <input className="input" placeholder="Room" value={ttRoom} onChange={(e) => setTtRoom(e.target.value)} />
-          <button type="submit" className="btn-primary">Add Slot</button>
-        </form>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {WEEKDAY_LABELS.map((lbl, dayIdx) => {
-            const slots = data.timetable
-              .filter((t) => t.weekday === dayIdx)
-              .sort((a, b) => a.start_time.localeCompare(b.start_time));
-            if (slots.length === 0) return null;
-            return (
-              <div key={lbl} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-                <div className="text-xs font-semibold uppercase text-slate-500">{lbl}</div>
-                {slots.map((slot) => {
-                  const sub = data.subjects.find((s) => s.id === slot.subject_id);
-                  return (
-                    <div key={slot.id} className="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg">
-                      <div>
-                        <div className="font-medium">{sub?.name ?? 'Subject'}</div>
-                        <div className="text-slate-500">{slot.start_time}–{slot.end_time} {slot.room ? `· ${slot.room}` : ''}</div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          if (confirm(`Remove "${sub?.name ?? 'Subject'}" (${slot.start_time}–${slot.end_time}) from timetable?`)) {
-                            deleteTimetableSlot(slot.id);
-                          }
-                        }}
-                        className="text-slate-400 hover:text-rose-600"
-                        title="Remove slot"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {/* Apple Calendar-Inspired Weekly Timetable */}
+      <WeeklyTimetable
+        subjects={subjects}
+        timetable={data.timetable}
+        onAddSlot={addTimetableSlot}
+        onDeleteSlot={deleteTimetableSlot}
+      />
 
       {/* Edit Subject Modal */}
       {editingSub && (

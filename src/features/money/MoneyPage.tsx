@@ -181,6 +181,10 @@ export const MoneyPage: React.FC = () => {
               e.preventDefault();
               const paise = parseRupeesToPaise(tAmt);
               if (!paise) return;
+              if (paise > 10000000) {
+                alert('Maximum amount allowed is ₹1,00,000 (1 lakh).');
+                return;
+              }
               addTransaction({
                 type: tType,
                 amount_paise: paise,
@@ -192,13 +196,63 @@ export const MoneyPage: React.FC = () => {
               setTAmt('');
               setTDesc('');
             }}
-            className="card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5"
+            className="card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-center"
           >
-            <select className="input" value={tType} onChange={(e) => setTType(e.target.value as TxnType)}>
-              <option value="expense">Expense</option>
-              <option value="income">Income</option>
-            </select>
-            <input className="input" type="number" step="0.01" placeholder="Amount (₹)" value={tAmt} onChange={(e) => setTAmt(e.target.value)} required />
+            <div
+              role="group"
+              aria-label="Transaction type"
+              className="relative col-span-2 sm:col-span-2 grid grid-cols-2 rounded-lg p-1 select-none"
+              style={{
+                backgroundColor: 'var(--bg-app)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-md will-change-transform"
+                style={{
+                  transform: tType === 'expense' ? 'translateX(0%)' : 'translateX(100%)',
+                  transition:
+                    'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease, border-color 220ms ease',
+                  backgroundColor: tType === 'expense' ? 'var(--status-danger-bg)' : 'var(--status-success-bg)',
+                  border: `1px solid ${tType === 'expense' ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setTType('expense')}
+                className="relative z-10 h-7 rounded-md text-xs font-semibold transition-colors duration-150"
+                style={{
+                  color: tType === 'expense' ? 'var(--status-danger-text)' : 'var(--text-muted)',
+                }}
+              >
+                Expense
+              </button>
+              <button
+                type="button"
+                onClick={() => setTType('income')}
+                className="relative z-10 h-7 rounded-md text-xs font-semibold transition-colors duration-150"
+                style={{
+                  color: tType === 'income' ? 'var(--status-success-text)' : 'var(--text-muted)',
+                }}
+              >
+                Income
+              </button>
+            </div>
+            <input
+              className="input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100000"
+              placeholder="Amount (max ₹1L)"
+              value={tAmt}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '' || Number(v) <= 100000) setTAmt(v);
+              }}
+              required
+            />
             <DatePicker value={tDate} onChange={(v) => v && setTDate(v)} title="Transaction date" />
             <select className="input" value={tCat} onChange={(e) => setTCat(e.target.value)}>
               {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -213,6 +267,36 @@ export const MoneyPage: React.FC = () => {
             <button type="submit" className="btn-primary col-span-2 sm:col-span-1">
               <Plus className="w-4 h-4" /> Add
             </button>
+            <div className="col-span-2 sm:col-span-6 flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[10px] font-mono uppercase tracking-wider mr-1" style={{ color: 'var(--text-muted)' }}>
+                Quick:
+              </span>
+              {[50, 100, 200, 500, 1000].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => setTAmt(String(Math.min(100000, (Number(tAmt) || 0) + amt)))}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-mono font-medium tabular-nums transition-colors hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--bg-app)',
+                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  +₹{amt}
+                </button>
+              ))}
+              {tAmt && (
+                <button
+                  type="button"
+                  onClick={() => setTAmt('')}
+                  className="px-2 py-1 text-[11px] font-mono transition-colors hover:opacity-80"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -300,6 +384,10 @@ export const MoneyPage: React.FC = () => {
               e.preventDefault();
               const paise = parseRupeesToPaise(bAmt);
               if (!paise) return;
+              if (paise > 10000000) {
+                alert('Maximum budget allowed is ₹1,00,000 (1 lakh).');
+                return;
+              }
               upsertBudget({ month, category_name: bCat === 'ALL' ? null : bCat, limit_paise: paise });
               setBAmt('');
             }}
@@ -368,7 +456,7 @@ export const MoneyPage: React.FC = () => {
               setLDue('');
               setLNote('');
             }}
-            className="card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5"
+            className="card p-4 grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-center"
           >
             <select className="input" value={lDir} onChange={(e) => setLDir(e.target.value as LoanDirection)}>
               <option value="lent">I lent</option>

@@ -111,6 +111,7 @@
 }
 
 @layer base {
+
   html,
   body,
   #root {
@@ -130,13 +131,16 @@
   .dark .bg-slate-900 {
     background-color: rgba(255, 255, 255, 0.035);
   }
-  .dark .divide-slate-800 > :not([hidden]) ~ :not([hidden]) {
+
+  .dark .divide-slate-800> :not([hidden])~ :not([hidden]) {
     border-color: var(--border-subtle);
   }
+
   :root.light .bg-slate-50 {
     background-color: #f6f7fa;
   }
-  :root.light .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+
+  :root.light .divide-slate-100> :not([hidden])~ :not([hidden]) {
     border-color: var(--border-subtle);
   }
 
@@ -167,6 +171,7 @@
 }
 
 @layer components {
+
   .surface-card,
   .card {
     background-color: var(--bg-surface);
@@ -185,6 +190,7 @@
     background-color: var(--accent);
     color: var(--accent-contrast);
   }
+
   .btn-primary:hover:not(:disabled) {
     opacity: 0.9;
   }
@@ -195,6 +201,7 @@
     color: var(--text-primary);
     border: 1px solid var(--border-strong);
   }
+
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--bg-surface-hover);
   }
@@ -205,9 +212,11 @@
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
   }
+
   .input:hover:not(:disabled) {
     border-color: var(--border-strong);
   }
+
   .input::placeholder {
     color: var(--text-muted);
   }
@@ -276,9 +285,11 @@ input[type='color'] {
   background-color: var(--bg-app);
   border: 1px solid var(--border-subtle);
 }
+
 input[type='color']::-webkit-color-swatch-wrapper {
   padding: 0;
 }
+
 input[type='color']::-webkit-color-swatch {
   border: none;
   border-radius: 6px;
@@ -297,13 +308,16 @@ input[type='checkbox'] {
   overscroll-behavior-y: contain;
   transform: translateZ(0);
 }
+
 .subtle-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
 .subtle-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .subtle-scroll::-webkit-scrollbar-thumb {
   background-color: var(--border-strong);
   border-radius: 999px;
@@ -312,6 +326,7 @@ input[type='checkbox'] {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -344,6 +359,7 @@ input[type='checkbox'] {
   body {
     overscroll-behavior-y: contain;
   }
+
   .btn-primary,
   .btn-secondary {
     min-height: 44px;
@@ -357,4 +373,102 @@ input[type="time"]::-webkit-datetime-edit-minute-field:focus {
   background-color: var(--accent-soft);
   color: var(--text-primary);
   border-radius: 4px;
+}
+
+/* Global smooth motion polish (GPU-only properties) */
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-timing-function: var(--ease-smooth);
+}
+
+@keyframes dlFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card {
+  transition: background-color 180ms var(--ease-smooth), border-color 180ms var(--ease-smooth);
+}
+
+main>div {
+  animation: dlFadeIn 240ms var(--ease-smooth);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main>div {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.page-transition {
+  animation: dlFadeIn 220ms var(--ease-smooth) both;
+  will-change: transform, opacity;
+}
+
+/* Gentle tactile press effect on buttons (120 ms GPU-only) */
+button:not(:disabled):active {
+  transform: scale(0.97);
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Instant themed tooltip (replaces slow ~1s native browser title delay) */
+[data-tip] {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  transform: translateY(-3px);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 60;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Hide ugly native ▲▼ spinner arrows on all number inputs */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
 }

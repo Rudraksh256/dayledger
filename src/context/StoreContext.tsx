@@ -29,7 +29,7 @@ import type {
   XpEvent,
   XpLevel,
 } from '../types/models';
-import { createSeedData, LOCAL_USER_ID } from '../data/seed';
+import { createEmptyUserData, createSeedData, LOCAL_USER_ID } from '../data/seed';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   clearOfflineCache,
@@ -415,7 +415,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 sessData.session.user.user_metadata?.full_name ??
                 sessData.session.user.email?.split('@')[0] ??
                 'Student';
-              setData(createSeedData(name));
+              setData(createEmptyUserData(name));
             }
             void hydrateFromSupabase(sessData.session.user.id);
           } else if (localStorage.getItem('dayledger_local_mode') === '1') {
@@ -932,7 +932,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       challenge: 'challenges',
       todo: 'todos',
     } as const;
-    void enqueueSync(tableMap[item.entity], 'upsert', { id: item.id, deleted_at: null });
+    const payload = item.snapshot
+      ? { ...(item.snapshot as Record<string, unknown>), deleted_at: null }
+      : { id: item.id, deleted_at: null };
+    void enqueueSync(tableMap[item.entity], 'upsert', payload);
   };
 
   const purgeTrashItem = (item: TrashItem) => {

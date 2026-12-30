@@ -29,7 +29,7 @@ export const SquadPage: React.FC = () => {
     .sort((a, b) => b.weekly_xp - a.weekly_xp);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-20 md:pb-16">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-[-0.02em]">Squad</h1>
@@ -37,13 +37,40 @@ export const SquadPage: React.FC = () => {
             Public levels &amp; badges only. Nobody can see which habits, classes, or expenses earned your XP.
           </p>
         </div>
-        <button
-          onClick={() => setLeaderboardOptIn(!data.leaderboardOptIn)}
-          className={data.leaderboardOptIn ? 'btn-secondary' : 'btn-primary'}
-        >
-          <Trophy className="w-4 h-4" />
-          {data.leaderboardOptIn ? 'Leave Weekly Leaderboard' : 'Join Weekly Leaderboard'}
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <Trophy className="w-4 h-4" style={{ color: data.leaderboardOptIn ? 'var(--status-success-text)' : 'var(--text-muted)' }} />
+            <span>Weekly Leaderboard</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={data.leaderboardOptIn}
+            aria-label="Join Weekly Leaderboard"
+            onClick={() => setLeaderboardOptIn(!data.leaderboardOptIn)}
+            className="relative inline-flex h-7 w-14 shrink-0 items-center rounded-full p-1 transition-colors duration-200 focus:outline-none"
+            style={{
+              backgroundColor: data.leaderboardOptIn ? 'var(--status-success-bg)' : 'var(--bg-app)',
+              border: `1px solid ${data.leaderboardOptIn ? 'var(--status-success-border)' : 'var(--border-subtle)'}`,
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none h-5 w-5 rounded-full will-change-transform"
+              style={{
+                transform: data.leaderboardOptIn ? 'translateX(28px)' : 'translateX(0px)',
+                transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease',
+                backgroundColor: data.leaderboardOptIn ? 'var(--status-ok)' : 'var(--text-muted)',
+              }}
+            />
+          </button>
+          <span
+            className="text-[11px] font-mono font-semibold w-8"
+            style={{ color: data.leaderboardOptIn ? 'var(--status-success-text)' : 'var(--text-muted)' }}
+          >
+            {data.leaderboardOptIn ? 'ON' : 'OFF'}
+          </span>
+        </div>
       </div>
 
       {/* Tabs */}

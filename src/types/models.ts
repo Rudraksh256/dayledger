@@ -246,6 +246,7 @@ export interface UserSettings {
   notify_dues: boolean;
   reminder_habit_time: string;
   display_name: string;
+  pronouns?: 'he' | 'she' | 'they';
 }
 
 export interface OutboxMutation {

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import { MOTION_SPRING } from '../lib/motion';
 import {
   Home,
   CheckSquare,
@@ -122,10 +124,10 @@ export const Layout: React.FC<{
     <div className="h-screen flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       {/* Single Unified Desktop Header Bar (h-14 — toggle + centered pill nav + status/theme) */}
       <header
-        className="hidden md:grid grid-cols-[1fr_auto_1fr] shrink-0 z-30 h-14 items-center gap-3 px-4 border-b"
+        className="hidden md:grid grid-cols-[1fr_auto_1fr] shrink-0 z-30 h-14 items-center gap-2 px-3 border-b"
         style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             onClick={() => setCollapsed((v) => !v)}
             className="h-8 w-8 rounded-lg inline-flex items-center justify-center shrink-0 transition-colors duration-150 hover:opacity-80"
@@ -134,12 +136,14 @@ export const Layout: React.FC<{
           >
             {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
           </button>
-          <span className="text-[13px] font-medium tracking-[-0.01em] truncate">{currentNav?.label}</span>
+          <span className="text-[11px] font-mono font-semibold tracking-[0.14em] uppercase truncate" style={{ color: 'var(--text-primary)' }}>
+            DAYLEDGER
+          </span>
         </div>
 
         {/* Centered Pill Nav */}
         <div
-          className="inline-flex max-w-full items-center gap-0.5 rounded-full px-1.5 py-1"
+          className="inline-flex min-w-0 items-center gap-0.5 rounded-full px-1.5 py-1 overflow-x-auto no-scrollbar"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-strong)',
@@ -151,32 +155,26 @@ export const Layout: React.FC<{
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className="whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150"
+                className="relative whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-150 shrink-0"
                 style={{
-                  backgroundColor: active ? 'var(--pill-active-bg)' : 'transparent',
                   color: active ? 'var(--pill-active-text)' : 'var(--text-secondary)',
                 }}
               >
-                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId="activeNavPill"
+                    transition={MOTION_SPRING}
+                    className="absolute inset-0 rounded-full"
+                    style={{ backgroundColor: 'var(--pill-active-bg)' }}
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </button>
             );
           })}
-          {onOpenPalette && (
-            <button
-              onClick={onOpenPalette}
-              className="ml-1 inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10px] font-mono transition-colors duration-150 hover:opacity-80"
-              style={{
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <Search className="w-3 h-3" /> {paletteKey}
-            </button>
-          )}
         </div>
 
-        <div className="flex items-center justify-end gap-1.5">
+        <div className="flex items-center justify-end gap-1.5 shrink-0">
           {statusPill}
           {isAdmin && (
             <button

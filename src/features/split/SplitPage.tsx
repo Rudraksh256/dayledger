@@ -44,6 +44,7 @@ export const SplitPage: React.FC = () => {
 
   const [activeGroupId, setActiveGroupId] = useState<string>(data.groups[0]?.id ?? '');
   const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupError, setNewGroupError] = useState('');
   const [newGroupKind, setNewGroupKind] = useState<SplitGroup['kind']>('hostel');
   const [showInvite, setShowInvite] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -144,19 +145,39 @@ export const SplitPage: React.FC = () => {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!newGroupName.trim()) return;
+            if (!newGroupName.trim()) {
+              setNewGroupError('Group name is required.');
+              return;
+            }
+            setNewGroupError('');
             createGroup(newGroupName.trim(), newGroupKind);
             setNewGroupName('');
           }}
-          className="flex gap-2"
+          className="flex flex-col items-end gap-1"
         >
-          <input className="input w-40" placeholder="New group..." value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} />
-          <select className="input w-auto" value={newGroupKind} onChange={(e) => setNewGroupKind(e.target.value as SplitGroup['kind'])}>
-            <option value="hostel">Hostel</option>
-            <option value="trip">Trip</option>
-            <option value="project">Project</option>
-          </select>
-          <button type="submit" className="btn-primary shrink-0"><Plus className="w-4 h-4" /> Group</button>
+          <div className="flex gap-2">
+            <input
+              className="input w-40"
+              style={newGroupError ? { borderColor: 'var(--status-danger-border)' } : undefined}
+              placeholder="New group..."
+              value={newGroupName}
+              onChange={(e) => {
+                setNewGroupName(e.target.value);
+                if (newGroupError) setNewGroupError('');
+              }}
+            />
+            <select className="input w-auto" value={newGroupKind} onChange={(e) => setNewGroupKind(e.target.value as SplitGroup['kind'])}>
+              <option value="hostel">Hostel</option>
+              <option value="trip">Trip</option>
+              <option value="project">Project</option>
+            </select>
+            <button type="submit" className="btn-primary shrink-0"><Plus className="w-4 h-4" /> Group</button>
+          </div>
+          {newGroupError && (
+            <span className="text-[11px] font-medium" style={{ color: 'var(--status-danger-text)' }}>
+              {newGroupError}
+            </span>
+          )}
         </form>
       </div>
 
@@ -384,12 +405,18 @@ export const SplitPage: React.FC = () => {
                       ? buildUpiLink(payee.upi_id, payee.display_name, d.amount_paise, `${group.name} settle`)
                       : null;
                     return (
-                      <div key={i} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span>
+                      <div
+                        key={i}
+                        className="p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-sm"
+                        style={{ backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}
+                      >
+                        <span className="min-w-0">
                           <strong>{memberNameById(d.from_member_id)}</strong> → <strong>{memberNameById(d.to_member_id)}</strong>:{' '}
-                          <span className="font-bold text-brand-600">{formatPaise(d.amount_paise, currency)}</span>
+                          <span className="font-bold font-mono tabular-nums" style={{ color: 'var(--status-ok)' }}>
+                            {formatPaise(d.amount_paise, currency)}
+                          </span>
                         </span>
-                        <div className="flex gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {upiHref && (
                             <a href={upiHref} className="btn-secondary py-1 px-2.5 text-xs">
                               <ExternalLink className="w-3 h-3" /> UPI

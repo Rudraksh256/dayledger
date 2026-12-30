@@ -20,6 +20,7 @@ export const ChallengesTab: React.FC = () => {
   const todayColRef = useRef<HTMLTableCellElement | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [extendDays, setExtendDays] = useState('30');
 
   // Create form
   const [title, setTitle] = useState('');
@@ -279,6 +280,58 @@ export const ChallengesTab: React.FC = () => {
                 style={{ width: `${dayPct}%`, backgroundColor: 'var(--status-ok)' }}
               />
             </div>
+
+            {(today > active.end_date ||
+              (today === active.end_date &&
+                active.rules.length > 0 &&
+                active.rules.every((r) => Boolean(active.logs[today]?.[r.id])))) && (
+              <div
+                className="rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
+                style={{
+                  backgroundColor: 'var(--status-success-bg)',
+                  border: '1px solid var(--status-success-border)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold" style={{ color: 'var(--status-success-text)' }}>
+                    Challenge complete — {totalDays} planned days finished
+                  </div>
+                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    Do you want to continue? Pick a new end date to keep your streak and history.
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <label className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    <span>Days:</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={extendDays}
+                      onChange={(e) => setExtendDays(e.target.value.replace(/\D/g, ''))}
+                      placeholder="30"
+                      className="input w-16 py-1 px-2 text-xs text-center tabular-nums"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!extendDays || Number(extendDays) < 1}
+                    onClick={() => {
+                      const days = Math.max(1, Number(extendDays) || 30);
+                      const base = today > active.end_date ? today : active.end_date;
+                      updateChallenge(active.id, {
+                        title: active.title,
+                        start_date: active.start_date,
+                        end_date: addDays(base, days),
+                      });
+                    }}
+                    className="btn-primary text-xs py-1.5 px-3 shrink-0 disabled:opacity-45"
+                  >
+                    Continue +{extendDays || '0'}d
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Day selector */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

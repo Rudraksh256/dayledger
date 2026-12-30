@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Sparkles, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { LEVEL_UP_MESSAGES } from '../lib/xp';
@@ -9,24 +10,26 @@ export const XpFeedback: React.FC = () => {
 
   return (
     <>
-      {/* Floating +XP badge */}
-      {floatingXp && (
-        <div
-          key={floatingXp.id}
-          className="fixed top-20 right-5 z-50 pointer-events-none animate-bounce"
-        >
+      {/* Floating +XP badge (portaled to body so centering is exact) */}
+      {floatingXp &&
+        createPortal(
           <div
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-mono font-semibold tabular-nums shadow-xl"
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              color: 'var(--status-ok)',
-              border: '1px solid var(--status-success-border)',
-            }}
+            key={floatingXp.id}
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
           >
-            <Sparkles className="w-3.5 h-3.5" /> +{floatingXp.amount} XP
-          </div>
-        </div>
-      )}
+            <div
+              className="animate-bounce inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-mono font-semibold tabular-nums shadow-xl"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                color: 'var(--status-ok)',
+                border: '1px solid var(--status-success-border)',
+              }}
+            >
+              <Sparkles className="w-3.5 h-3.5" /> +{floatingXp.amount} XP
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Level-up celebration modal */}
       {levelUpEvent && (
